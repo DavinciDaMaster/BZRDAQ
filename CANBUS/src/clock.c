@@ -8,20 +8,20 @@
 #define RCC_BASE 0x40021000 // Base address for RCC registers
 #define RCC_CTLR (*(volatile uint32_t *)(RCC_BASE + 0x00))) // Control register
 #define RCC_CFGR0 (*(volatile uint32_t *)(RCC_BASE + 0x04))) // Configuration register 0
-#define RCC_HSEON      (1 << 16) // HSE clock enable
-#define RCC_HSERDY     (1 << 17) // HSE ready flag
-#define RCC_PLLON      (1 << 24) // PLL enable
-#define RCC_PLLRDY     (1 << 25) // PLL ready flag
-#define RCC_SW_PLL     (0x02) // System clock switch to PLL
-#define RCC_SWS_PLL    (2 << 2) //System clock status
+#define RCC_HSEON (1 << 16) // HSE clock enable
+#define RCC_HSERDY (1 << 17) // HSE ready flag
+#define RCC_PLLON (1 << 24) // PLL enable
+#define RCC_PLLRDY (1 << 25) // PLL ready flag
+#define RCC_SW_PLL (0x02) // System clock switch to PLL
+#define RCC_SWS_PLL (2 << 2) //System clock status
 /* PRESCALERS*/
-#define RCC_HPRE_DIV1          (0 << 4)
-#define RCC_PPRE1_DIV1         (0 << 8)
-#define RCC_PPRE2_DIV1         (0 << 11)
-#define RCC_PLLSRC_HSE         (1 << 16)
+#define RCC_HPRE_DIV1 (0 << 4)
+#define RCC_PPRE1_DIV1 (0 << 8)
+#define RCC_PPRE2_DIV1 (0 << 11)
+#define RCC_PLLSRC_HSE (1 << 16)
 // 8MHz HSE x 9 = 72MHz.
 // In RCC_CFGR0 bits [21:18], the value 0111 (7) represents x9
-#define RCC_PLLMULL9           (7 << 18)
+#define RCC_PLLMULL9 (7 << 18)
 
 void SystemClock_144MHz_Init(void) {
     // 1. Enable HSE and wait for it to stabilize

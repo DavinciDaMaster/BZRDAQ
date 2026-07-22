@@ -1,0 +1,53 @@
+#ifndef CAN_H
+#define CAN_H
+
+#include <stdint.h>
+#include <clock.h>
+
+// === CANBUS ID CLUSTER === 
+/* 
+0th Nibble => Subsytem, 0 for Master Device
+1st Nibble => Sub commands
+2nd Nibble => Left 0 for future expansion
+*/
+#define SYNC_PULSE          0X010
+#define IMU_ACCEL           0X001
+#define IMU_GYRO            0X011
+#define WHEEL_SPEED         0X021
+#define WHEEL_ANGLE_L       0X031
+#define WHEEL_ANGLE_R       0X041
+#define BRAKE_PRESSURE_F    0X051
+#define BRAKE_PRESSURE_B    0X061
+#define 
+
+//=== BAUD RATE CONFIGURATION ===
+// Assumes Sys_clock
+#define BAUD_125kbps ( ( 3 << 24 ) | ( 10 << 16 ) | ( 3 << 20 ) | ( 35 ) )
+// 500kbps: SJW = 3tq, TS1 = 14tq, TS2 = 3tq, BRP = 8 (Total = 18tq, Sample = 83.3%)
+#define BAUD_500kbps ( ( 2 << 24 ) | ( 13 << 16 ) | ( 2 << 20 ) | ( 7 ) )
+// 750kbps: SJW = 3tq, TS1 = 8tq, TS2 = 3tq, BRP = 8 (Total = 12tq, Sample = 75%)
+#define BAUD_750kbps ( ( 2 << 24 ) | ( 7 << 16 ) | ( 2 << 20 ) | ( 7 ) )
+
+#define BAUD_1Mbps ( ( 13 << 16 ) | ( 2 << 20 ) | ( 3 ) )
+
+// === REMAP CAN PERIPHERAL ===
+#define CAN_REMAP           0x01
+
+
+typedef struct{
+    uint32_t id; // 11-bit CAN Message ID
+    uint8_t data[8]; // 8 byte payload
+    uint8_t length; // Data length in bytes from 0 to 8
+} CAN_Frame_TypeDef;
+
+void CAN_Init(void)
+
+int8_t CAN_Transmit(const CAN_Frame_TypeDef* msg); // Transmit function declaration. Returns mailbox used for transmission, or -1 in case it failed.
+
+uint8_t CAN_Receive(CAN_Frame_TypeDef* msg); // Receive function declaration. Returns 1 if a message was received, 0 if FIFO is empty.
+
+uint8_t CAN_Is_Sync(const CAN_Frame_TypeDef* msg ){
+    return (msg->id == SYNC_PULSE);
+}  // Sync pulse detector helper function. Returns 1 if the received message was the Master Sync pulse.
+
+#endif
