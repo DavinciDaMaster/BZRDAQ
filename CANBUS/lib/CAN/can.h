@@ -6,20 +6,21 @@
 
 // === CANBUS ID CLUSTER === 
 /* 
-0th Nibble => Subsytem, 0 for Master Device
-1st Nibble => Sub commands
+
+0th Nibble => Sub commands
+1st Nibble => Subsytem, 0 for Master Device
 2nd Nibble => Left 0 for future expansion
 */
-#define SYNC_PULSE          0X010
-#define IMU_ACCEL           0X001
+#define SYNC_PULSE          0X001
+#define IMU_ACCEL           0X010
 #define IMU_GYRO            0X011
-#define WHEEL_SPEED         0X021
-#define WHEEL_ANGLE_L       0X031
-#define WHEEL_ANGLE_R       0X041
-#define BRAKE_PRESSURE_F    0X051
-#define BRAKE_PRESSURE_B    0X061
-#define ENGINE_RPM          0x002
-#define COOLANT_TEMP        0x012
+#define WHEEL_SPEED         0X012
+#define WHEEL_ANGLE_L       0X013
+#define WHEEL_ANGLE_R       0X014
+#define BRAKE_PRESSURE_F    0X015
+#define BRAKE_PRESSURE_B    0X016
+#define ENGINE_RPM          0x020
+#define COOLANT_TEMP        0x021
 #define FLOW_RATE           0x022
 
 // === ENABLE SENSOR FUSION ===
@@ -49,13 +50,13 @@ typedef struct{
     uint8_t length; // Data length in bytes from 0 to 8
 } CAN_Frame_TypeDef;
 
-void CAN_Init(void)
+void CAN_Init(void);
 
 int8_t CAN_Transmit(const CAN_Frame_TypeDef* msg); // Transmit function declaration. Returns mailbox used for transmission, or -1 in case it failed.
 
-uint8_t CAN_Receive(CAN_Frame_TypeDef* msg); // Receive function declaration. Returns 1 if a message was received, 0 if FIFO is empty.
+uint8_t CAN_Receive(CAN_Frame_TypeDef* msg, uint8_t fifo_num); // Receive function declaration. Returns 1 if a message was received, 0 if FIFO is empty.
 
-uint8_t CAN_Is_Sync(const CAN_Frame_TypeDef* msg ){
+static inline uint8_t CAN_Is_Sync(const CAN_Frame_TypeDef* msg) {
     return (msg->id == SYNC_PULSE);
 }  // Sync pulse detector helper function. Returns 1 if the received message was the Master Sync pulse.
 

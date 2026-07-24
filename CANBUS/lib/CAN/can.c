@@ -23,10 +23,9 @@
 #define CAN1_STATR         (*((volatile uint32_t *)(CAN1_BASE + 0x04)))
 #define CAN1_TSTATR        (*((volatile uint32_t *)(CAN1_BASE + 0x08)))
 #define CAN1_RFIFO0        (*((volatile uint32_t *)(CAN1_BASE + 0x0C)))
-#define CAN1_BTIMR         (*((volatile uint32_t *)(CAN1_BASE + 0x1C)))
-#define CAN1_RFIFO0        (*((volatile uint32_t *)(CAN1_BASE + 0x0C)))
 #define CAN1_RFIFO1        (*((volatile uint32_t *)(CAN1_BASE + 0x10)))
 #define CAN1_IER           (*((volatile uint32_t *)(CAN1_BASE + 0x14)))
+#define CAN1_BTIMR         (*((volatile uint32_t *)(CAN1_BASE + 0x1C)))
 
 // Filter Registers
 #define CAN1_FCTLR         (*((volatile uint32_t *)(CAN1_BASE + 0x200)))
@@ -152,14 +151,14 @@ int8_t CAN_Transmit(const CAN_Frame_TypeDef* msg){
     return mailbox;
 }
 
-uint8_t CAN_Receive(const CAN_Frame_TypeDef* msg, uint8_t fifo_num){
+uint8_t CAN_Receive(CAN_Frame_TypeDef* msg, uint8_t fifo_num){
     volatile uint32_t* rfifo_reg;
     uint8_t mbox_index;
     if(fifo_num == 0){
         rfifo_reg = &CAN1_RFIFO0;
         mbox_index = 0;
     } else if (fifo_num == 1){
-        rfifo_reg - &CAN1_RFIFO1;
+        rfifo_reg = &CAN1_RFIFO1;
         mbox_index = 1;
     } else{
         return 0; // Invalid FIFO
@@ -168,8 +167,8 @@ uint8_t CAN_Receive(const CAN_Frame_TypeDef* msg, uint8_t fifo_num){
     if((*rfifo_reg & 0x03) > 0){
         msg->id = ((CAN_RX_MBOX[mbox_index].RXMIR >> 21) & 0X7FF); // Get message ID
         msg->length = (CAN_RX_MBOX[mbox_index].RXMDTR & 0x0F); // Get message length
-        uint32_t low_Word = (CAN_RX_MBOX[mbox_index].RXMDLR); // Store Lower 4 bytes of payload into low_Word
-        uint32_t high_Word = (CAN_RX_MBOX[mbox_index].RXMDHR);// Store Upper 4 bytes of payload into high_Word
+        uint32_t low_word = (CAN_RX_MBOX[mbox_index].RXMDLR); // Store Lower 4 bytes of payload into low_Word
+        uint32_t high_word = (CAN_RX_MBOX[mbox_index].RXMDHR);// Store Upper 4 bytes of payload into high_Word
         msg->data[0] = ((low_word >> 0) & 0XFF);
         msg->data[1] = ((low_word >> 8) & 0XFF);
         msg->data[2] = ((low_word >> 16) & 0XFF);
