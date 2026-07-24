@@ -51,8 +51,8 @@ typedef struct {
     volatile uint32_t RXMDHR;
 } CAN_RxMailbox_TypeDef;
 
-#define CAN_TX_MBOX((CAN_TxMailbox_TypeDef *)(CAN1_BASE + 0X180))
-#define CAN_RX_MBOX((CAN_RxMailbox_TypeDef *)(CAN1_BASE + 0X1B0))
+#define CAN_TX_MBOX ((CAN_TxMailbox_TypeDef *)(CAN1_BASE + 0X180))
+#define CAN_RX_MBOX ((CAN_RxMailbox_TypeDef *)(CAN1_BASE + 0X1B0))
 
 
 void CAN_Init(void) {
@@ -124,11 +124,13 @@ void CAN_Init(void) {
     while ((CAN1_STATR & (1 << 0))); // Wait for INAK to clear
     // 8. Configure Interrupts in CAN Peripheral and Core NVIC
     CAN1_IER |= (1 << 1); // FMPIE0: Enable FIFO 0 Message Pending Interrupt
-    NVIC_EnableIRQ(USB_LP_CAN1_RX0_IRQn);
+    
+    // Directly set Bit 20 in the PFIC Interrupt Enable Register (IENR0 at 0xE000E100)
+    *((volatile uint32_t *)0xE000E100) |= (1 << 20);
 
     #if ENABLE_SENSOR_FUSION
         CAN1_IER |= (1 << 4); // FMPIE1: Enable FIFO 1 Message Pending Interrupt (Bit 4)
-        NVIC_EnableIRQ(CAN1_RX1_IRQn);
+        PFIC_EnableIRQ(CAN1_RX1_IRQn);
     #endif
 }
 

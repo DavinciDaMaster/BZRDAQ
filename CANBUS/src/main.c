@@ -106,7 +106,4 @@ void USB_LP_CAN1_RX0_IRQHandler(void) {
 #endif
         }
     }
-
-    // Clear the core interrupt pending flag so we don't loop infinitely
-    NVIC_ClearPendingIRQ(USB_LP_CAN1_RX0_IRQn);
 }
