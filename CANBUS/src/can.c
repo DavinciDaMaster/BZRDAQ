@@ -24,6 +24,9 @@
 #define CAN1_TSTATR        (*((volatile uint32_t *)(CAN1_BASE + 0x08)))
 #define CAN1_RFIFO0        (*((volatile uint32_t *)(CAN1_BASE + 0x0C)))
 #define CAN1_BTIMR         (*((volatile uint32_t *)(CAN1_BASE + 0x1C)))
+#define CAN1_RFIFO0        (*((volatile uint32_t *)(CAN1_BASE + 0x0C)))
+#define CAN1_RFIFO1        (*((volatile uint32_t *)(CAN1_BASE + 0x10)))
+#define CAN1_IER           (*((volatile uint32_t *)(CAN1_BASE + 0x14)))
 
 // Filter Registers
 #define CAN1_FCTLR         (*((volatile uint32_t *)(CAN1_BASE + 0x200)))
@@ -84,7 +87,8 @@ void CAN_Init(void) {
     // 5. Set Baud Rate
     CAN1_BTIMR = BAUD_500kbps;
 
-    // 6. Configure Filter (Accept All)
+    // 6. Configure filters for FIFOs
+    /* (Accept All)
     CAN1_FCTLR |= (1 << 0);     // Enter filter initialization mode
     CAN1_FWR &= ~(1 << 0);      // Disable Filter 0
     CAN1_FSCFGR |= (1 << 0);    // 32-bit scale for Filter 0
@@ -94,10 +98,39 @@ void CAN_Init(void) {
     CAN1_FAFIFOR &= ~(1 << 0);  // Assign to FIFO 0
     CAN1_FWR |= (1 << 0);       // Enable Filter 0
     CAN1_FCTLR &= ~(1 << 0);    // Exit filter initialization mode
+    */
+    // (Sync pulse and Secondary node filter)
+    CAN1_FCTLR |= (1 << 0); // Enter Filter Initialization Mode
+    CAN1_FWR &= ~( (1 << 0) | (1 << 1)); // Disable Filters 0 and 1 before modifying
+    CAN1_FSCFGR |= (1 << 0) | (1 << 1); // Set both filters to 32-bit single-ID scale
+    CAN1_FMCFGR &= ~( (1 << 0) | (1 << 1) ); // Set both filters to Mask mode (0)
+
+    // --- FILTER 0: The Sync Pulse ---
+    CAN1_FR1_0 = (SYNC_PULSE << 21);  
+    CAN1_FR2_0 = (0x7FF << 21); // Exact match mask
+    CAN1_FAFIFOR &= ~(1 << 0);  // Assign Filter 0 to FIFO 0 (0 = FIFO 0)
+    CAN1_FWR |= (1 << 0); // Enable filter 0 
+    
+    #if ENABLE_SENSOR_FUSION
+    // --- FILTER 1: Secondary node ---
+    // (Assume we defined the secondary node as WHEEL_SPEED)
+    CAN1_FR1_1 = (WHEEL_SPEED << 21);  
+    CAN1_FR2_1 = (0x7FF << 21); // Exact match mask
+    CAN1_FAFIFOR |= (1 << 1); // Assign Filter 1 to FIFO 1 (1 = FIFO 1)
+    CAN1_FWR |= (1 << 1); // Enable filter 1 
+    #endif
 
     // 7. Exit initialization mode to start CAN
     CAN1_CTLR &= ~(1 << 0);     // Clear INRQ
     while ((CAN1_STATR & (1 << 0))); // Wait for INAK to clear
+    // 8. Configure Interrupts in CAN Peripheral and Core NVIC
+    CAN1_IER |= (1 << 1); // FMPIE0: Enable FIFO 0 Message Pending Interrupt
+    NVIC_EnableIRQ(USB_LP_CAN1_RX0_IRQn);
+
+    #if ENABLE_SENSOR_FUSION
+        CAN1_IER |= (1 << 4); // FMPIE1: Enable FIFO 1 Message Pending Interrupt (Bit 4)
+        NVIC_EnableIRQ(CAN1_RX1_IRQn);
+    #endif
 }
 
 int8_t CAN_Transmit(const CAN_Frame_TypeDef* msg){
@@ -119,12 +152,24 @@ int8_t CAN_Transmit(const CAN_Frame_TypeDef* msg){
     return mailbox;
 }
 
-uint8_t CAN_Receive(const CAN_Frame_TypeDef* msg){
-    if(CAN1_RFIFO0 & 0X03 > 0){
-        msg->id = ((CAN_RX_MBOX[0].RXMIR >> 20) & 0XFFC); // Get message ID
-        msg->length = (CAN_RX_MBOX[0].RXMDTR & 0x0F); // Get message length
-        uint32_t low_Word = (CAN_RX_MBOX[0].RXMDLR); // Store Lower 4 bytes of payload into low_Word
-        uint32_t high_Word = (CAN_RX_MBOX[0].RXMDHR);// Store Upper 4 bytes of payload into high_Word
+uint8_t CAN_Receive(const CAN_Frame_TypeDef* msg, uint8_t fifo_num){
+    volatile uint32_t* rfifo_reg;
+    uint8_t mbox_index;
+    if(fifo_num == 0){
+        rfifo_reg = &CAN1_RFIFO0;
+        mbox_index = 0;
+    } else if (fifo_num == 1){
+        rfifo_reg - &CAN1_RFIFO1;
+        mbox_index = 1;
+    } else{
+        return 0; // Invalid FIFO
+    }
+    // Check if corresponding FIFO has any messages in queue
+    if((*rfifo_reg & 0x03) > 0){
+        msg->id = ((CAN_RX_MBOX[mbox_index].RXMIR >> 21) & 0X7FF); // Get message ID
+        msg->length = (CAN_RX_MBOX[mbox_index].RXMDTR & 0x0F); // Get message length
+        uint32_t low_Word = (CAN_RX_MBOX[mbox_index].RXMDLR); // Store Lower 4 bytes of payload into low_Word
+        uint32_t high_Word = (CAN_RX_MBOX[mbox_index].RXMDHR);// Store Upper 4 bytes of payload into high_Word
         msg->data[0] = ((low_word >> 0) & 0XFF);
         msg->data[1] = ((low_word >> 8) & 0XFF);
         msg->data[2] = ((low_word >> 16) & 0XFF);
@@ -133,7 +178,8 @@ uint8_t CAN_Receive(const CAN_Frame_TypeDef* msg){
         msg->data[5] = ((high_word >> 8) & 0XFF);
         msg->data[6] = ((high_word >> 16) & 0XFF);
         msg->data[7] = ((high_word >> 24) & 0XFF);
-        CAN1_RFIFO0 |= (1 << 5); // Release the FIFO0 data window and allow next in queue to come forward
+        
+        *rfifo_reg |= (1 << 5); // Release the FIFO data window and allow next in queue to come forward from whichever FIFO was used
         
         return 1; // Message was received and read
     }

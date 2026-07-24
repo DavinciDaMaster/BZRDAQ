@@ -18,7 +18,16 @@
 #define WHEEL_ANGLE_R       0X041
 #define BRAKE_PRESSURE_F    0X051
 #define BRAKE_PRESSURE_B    0X061
-#define 
+#define ENGINE_RPM          0x002
+#define COOLANT_TEMP        0x012
+#define FLOW_RATE           0x022
+
+// === ENABLE SENSOR FUSION ===
+#define ENABLE_SENSOR_FUSION 0
+
+#if ENABLE_SENSOR_FUSION
+    #define FUSION_TARGET_NODE WHEEL_SPEED
+#endif
 
 //=== BAUD RATE CONFIGURATION ===
 // Assumes Sys_clock
@@ -31,7 +40,7 @@
 #define BAUD_1Mbps ( ( 13 << 16 ) | ( 2 << 20 ) | ( 3 ) )
 
 // === REMAP CAN PERIPHERAL ===
-#define CAN_REMAP           0x01
+#define CAN_REMAP   0x01
 
 
 typedef struct{
