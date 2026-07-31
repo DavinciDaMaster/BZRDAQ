@@ -43,6 +43,15 @@
 
 
 void SystemClock_72MHz_Init(void) {
+    // 0. UNLOCK THE PLL: Revert to internal HSI and disable PLL first!
+    // Switch system clock source back to HSI (0b00)
+    RCC_CFGR0 &= ~RCC_SW_MASK;
+    while((RCC_CFGR0 & RCC_SWS_MASK) != 0); // Wait until SYSCLK confirms HSI
+    
+    // Turn OFF the PLL so configuration registers become writable
+    RCC_CTLR &= ~RCC_PLLON;
+    while((RCC_CTLR & RCC_PLLRDY) != 0);    // Wait until PLL is fully stopped
+
     // 1. Enable HSE (High Speed External 8MHz crystal) and wait for it to stabilize
     RCC_CTLR |= RCC_HSEON;
     while((RCC_CTLR & RCC_HSERDY) == 0); // Block until crystal is ready

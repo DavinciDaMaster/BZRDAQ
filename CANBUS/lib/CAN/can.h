@@ -11,17 +11,15 @@
 1st Nibble => Subsytem, 0 for Master Device
 2nd Nibble => Left 0 for future expansion
 */
-#define SYNC_PULSE          0X001
-#define IMU_ACCEL           0X010
-#define IMU_GYRO            0X011
-#define WHEEL_SPEED         0X012
-#define WHEEL_ANGLE_L       0X013
-#define WHEEL_ANGLE_R       0X014
-#define BRAKE_PRESSURE_F    0X015
-#define BRAKE_PRESSURE_B    0X016
-#define ENGINE_RPM          0x020
-#define COOLANT_TEMP        0x021
-#define FLOW_RATE           0x022
+#define SYNC_PULSE          0X000
+#define ACCEL               0X001
+#define GYRO                0X011
+#define WAL_SPEED           0X021
+#define WAR_STEERING        0X031
+#define BPTF_BIAS           0X041
+#define BPTR                0X051
+#define POWERTRAIN          0X002
+#define FLOW_TEMP           0x012
 
 // === ENABLE SENSOR FUSION ===
 #define ENABLE_SENSOR_FUSION 0
@@ -55,6 +53,8 @@ void CAN_Init(void);
 int8_t CAN_Transmit(const CAN_Frame_TypeDef* msg); // Transmit function declaration. Returns mailbox used for transmission, or -1 in case it failed.
 
 uint8_t CAN_Receive(CAN_Frame_TypeDef* msg, uint8_t fifo_num); // Receive function declaration. Returns 1 if a message was received, 0 if FIFO is empty.
+
+int CAN_Prune_Mailboxes(uint32_t timeout_ms); // Prune mailboxes that have been waiting for transmission for longer than the specified timeout in milliseconds.
 
 static inline uint8_t CAN_Is_Sync(const CAN_Frame_TypeDef* msg) {
     return (msg->id == SYNC_PULSE);

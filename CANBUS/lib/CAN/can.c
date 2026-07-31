@@ -1,12 +1,17 @@
 #include "can.h"
-#include "stdint.h"
+#include "timer.h"
+
 
 // --- GPIO PERIPHERAL DEFINITIONS ---
+#define GPIOA_BASE         0x40010800
+#define GPIOA_CRL          (*((volatile uint32_t *)(GPIOA_BASE + 0x00)))
+#define GPIOA_BSHR         (*((volatile uint32_t *)(GPIOA_BASE + 0x10)))
 #define GPIOB_BASE         0x40010C00
 #define GPIOB_CRH          (*((volatile uint32_t *)(GPIOB_BASE + 0x04)))
+#define GPIOB_BSHR         (*((volatile uint32_t *)(GPIOB_BASE + 0x10))) 
 
 #define AFIO_BASE          0x40010000
-#define AFIO_PCFR1         (*((volatile uint32_t *)(AFIO_BASE + 0x00)))
+#define AFIO_PCFR1         (*((volatile uint32_t *)(AFIO_BASE + 0x04)))
 
 // --- RCC PERIPHERAL DEFINITIONS ---
 #define RCC_BASE           0x40021000
@@ -15,6 +20,7 @@
 
 #define RCC_APB2Periph_AFIO   (1 << 0)
 #define RCC_APB2Periph_GPIOB  (1 << 3)
+#define RCC_APB2Periph_GPIOA  (1 << 2)
 #define RCC_APB1Periph_CAN1   (1 << 25)
 
 // --- CAN1 PERIPHERAL DEFINITIONS ---
@@ -36,6 +42,8 @@
 #define CAN1_FR1_0         (*((volatile uint32_t *)(CAN1_BASE + 0x240)))
 #define CAN1_FR2_0         (*((volatile uint32_t *)(CAN1_BASE + 0x244)))
 
+// CAN Transceiver STB pin
+#define STDBY_PIN       4
 // Mailbox Struct Overlay (To keep the pointer math clean)
 typedef struct {
     volatile uint32_t TXMIR;
@@ -54,11 +62,13 @@ typedef struct {
 #define CAN_TX_MBOX ((CAN_TxMailbox_TypeDef *)(CAN1_BASE + 0X180))
 #define CAN_RX_MBOX ((CAN_RxMailbox_TypeDef *)(CAN1_BASE + 0X1B0))
 
+static uint32_t tx_mailbox_timestamp[3] = {0, 0, 0}; // Store timestamps for each of the 3 mailboxes 
 
 void CAN_Init(void) {
     // 1. Enable Core Clocks
     RCC_APB1PCENR |= (1 << 25); // CAN1
     RCC_APB2PCENR |= (1 << 0);  // AFIO
+    RCC_APB2PCENR |= (1 << 2);  // GPIOA
     // 2. Mapping CAN Channels and 
     // 3. Configuring GPIOs
     #if CAN_REMAP
@@ -68,15 +78,17 @@ void CAN_Init(void) {
         AFIO_PCFR1 |=  (2 << 13); 
         
         GPIOB_CRH &= ~(0xFF << 0); 
-        GPIOB_CRH |=  (0x4 << 0);  // PB8: Input Floating
+        GPIOB_CRH |=  (0x8 << 0);  // PB8: Input Floating
         GPIOB_CRH |=  (0xB << 4);  // PB9: AF Push-Pull, 50MHz
     #else
         // Use default PA11 (RX) and PA12 (TX)
-        RCC_APB2PCENR |= (1 << 2);  // GPIOA
         GPIOA_CRH &= ~(0xFF << 12);
         GPIOA_CRH |=  (0x4 << 12); // PA11: Input Floating
         GPIOA_CRH |=  (0xB << 16); // PA12: AF Push-Pull, 50MHz
     #endif
+    GPIOA_CRL &= ~(0xF << 4*4); // Clear PA4 configuration
+    GPIOA_CRL |=  (0x3 << 4*4); // PA4: Push-Pull Output, 50MHz
+    GPIOA_BSHR = (1UL << (STDBY_PIN + 16)); // Drive PA4 LOW to enter Normal Operating Mode
 
     // 4. Enter Initialization Mode
     CAN1_CTLR &= ~(1 << 1); // Clear SLEEP
@@ -90,7 +102,7 @@ void CAN_Init(void) {
     /* (Accept All)
     CAN1_FCTLR |= (1 << 0);     // Enter filter initialization mode
     CAN1_FWR &= ~(1 << 0);      // Disable Filter 0
-    CAN1_FSCFGR |= (1 << 0);    // 32-bit scale for Filter 0
+    CAN1_FSCFGR |= (1 << 0);    // 32-bit scale for Filter 0 
     CAN1_FMCFGR &= ~(1 << 0);   // Mask mode for Filter 0
     CAN1_FR1_0 = 0x00000000;    // ID 0
     CAN1_FR2_0 = 0x00000000;    // Mask 0 (Accept everything)
@@ -119,14 +131,14 @@ void CAN_Init(void) {
     CAN1_FWR |= (1 << 1); // Enable filter 1 
     #endif
 
+    CAN1_IER |= (1 << 1); // FMPIE0: Enable FIFO 0 Message Pending Interrupt
     // 7. Exit initialization mode to start CAN
     CAN1_CTLR &= ~(1 << 0);     // Clear INRQ
     while ((CAN1_STATR & (1 << 0))); // Wait for INAK to clear
     // 8. Configure Interrupts in CAN Peripheral and Core NVIC
-    CAN1_IER |= (1 << 1); // FMPIE0: Enable FIFO 0 Message Pending Interrupt
     
     // Directly set Bit 20 in the PFIC Interrupt Enable Register (IENR0 at 0xE000E100)
-    *((volatile uint32_t *)0xE000E100) |= (1 << 20);
+    *((volatile uint32_t *)0xE000E100) |= (1 << 20);    
 
     #if ENABLE_SENSOR_FUSION
         CAN1_IER |= (1 << 4); // FMPIE1: Enable FIFO 1 Message Pending Interrupt (Bit 4)
@@ -136,6 +148,7 @@ void CAN_Init(void) {
 
 int8_t CAN_Transmit(const CAN_Frame_TypeDef* msg){
 	int8_t mailbox = -1;
+    
 	// Find an empty mailbox and denote which one
 	if (CAN1_TSTATR & (1<<26)) mailbox = 0;
 	else if (CAN1_TSTATR & (1<<27)) mailbox = 1;
@@ -147,7 +160,10 @@ int8_t CAN_Transmit(const CAN_Frame_TypeDef* msg){
         CAN_TX_MBOX[mailbox].TXMDTR = (msg->length << 0); // Set payload length
         CAN_TX_MBOX[mailbox].TXMDLR = (msg->data[0] << 0) | (msg->data[1] << 8) | (msg->data[2] << 16) | (msg->data[3] << 24); // Load lower 4 bytes of payload
         CAN_TX_MBOX[mailbox].TXMDHR = (msg->data[4] << 0) | (msg->data[5] << 8) | (msg->data[6] << 16) | (msg->data[7] << 24); // Load Upper 4 bytes od payload
-        CAN_TX_MBOX[mailbox].TXMIR |= (1 << 0); 
+        CAN_TX_MBOX[mailbox].TXMIR |= (1 << 0); // Set the TXRQ bit to request transmission
+
+        tx_mailbox_timestamp[mailbox] = Millis(); // Store the timestamp of when this mailbox was used to initiate a transmission
+
     }
     // Return the value of the mailbox that was found empty and used to load and queue for transmission
     return mailbox;
@@ -185,4 +201,22 @@ uint8_t CAN_Receive(CAN_Frame_TypeDef* msg, uint8_t fifo_num){
         return 1; // Message was received and read
     }
     return 0; // No message was read
+}
+
+int CAN_Prune_Mailboxes(uint32_t timeout_ms) {
+    uint32_t current_time = Millis();
+    uint32_t aborted_count = 0;
+    // Check each mailbox for pending transmissions and whether they have exceeded the timeout
+    for (int i = 0; i < 3; i++) {
+        if (!(CAN1_TSTATR & (1 << (26 + i)))) { // If the particular mailbox is not empty, the bit will read 0 (undergoing arbitration or waiting for ACK)
+            uint32_t elapsed_time = Millis() - tx_mailbox_timestamp[i];
+            if (elapsed_time > timeout_ms) {
+                // Clear the mailbox by resetting the TXRQ bit
+                CAN_TX_MBOX[i].TXMIR &= ~(1 << 0); // Clear TXRQ bit
+                tx_mailbox_timestamp[i] = 0; // Reset timestamp
+                aborted_count++; // Increment the count of aborted mailboxes
+            }
+        }
+    }
+    return aborted_count; // Return the number of mailboxes that were cleared due to timeout
 }

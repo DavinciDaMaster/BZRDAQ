@@ -1,109 +1,195 @@
 #include "clock.h"
 #include "can.h"
+#include "timer.h"
+#include "led.h"
 
 // ==============================================================================
-// TEST CONFIGURATION SWITCH
-// Set to 0 to flash the MASTER DATALOGGER (Sends Sync Pulse every ~500ms)
-// Set to 1 to flash the SLAVE SENSOR NODE (Listens for Sync, responds with data)
+// 1. MULTI-NODE CONFIGURATION
+// Define how many distinct frames this specific board needs to broadcast
 // ==============================================================================
-#define NODE_MODE 0  
+#define NUM_TX_MESSAGES 2
+CAN_Frame_TypeDef tx_queue[NUM_TX_MESSAGES];
 
-// Simple software delay for testing without setting up hardware timers
-void Delay_ms(volatile uint32_t ms) {
-    while(ms--) {
-        volatile uint32_t i = 9000; // Approx 1ms at 72MHz
-        while(i--);
-    }
-}
+// --- TIMING & DIAGNOSTIC TRACKING ---
+volatile uint32_t last_sync_time = 0;
+uint32_t last_stuck_alert_time = 0;
+uint8_t  stuck_alert_active = 0;
 
-// Global transmit frame
-CAN_Frame_TypeDef tx_frame;
+const uint32_t SYNC_TIMEOUT_MS = 20; // Network dead if no Master sync for 20ms
+const uint32_t STUCK_ALERT_DURATION_MS = 500; // If a mailbox is aborted, keep the red LED on for 500ms
 
-// Volatile test counters so you can watch them live in your debugger!
-volatile uint32_t sync_pulses_received = 0;
-volatile uint32_t sensor_packets_received = 0;
-volatile float    simulated_sensor_val = 1.0f;
+// --- HARDWARE LED STATE MACHINE ---
+typedef enum {
+    LED_STATE_OFF = 0,
+    LED_STATE_HEALTHY,       // Green Breathe (Sync OK)
+    LED_STATE_SYNC_TIMEOUT,  // Red Blink (Sync Missing)
+    LED_STATE_BUS_STUCK      // Red Breathe (Mailbox Aborted)
+} LED_State_t;
 
+LED_State_t current_led_state = LED_STATE_OFF;
+
+// --- GPIO REGISTER DEFINITIONS FOR ARGB LED (PORT B) ---
+#define RCC_BASE           0x40021000
+#define RCC_APB2PCENR      (*((volatile uint32_t *)(RCC_BASE + 0x18)))
+#define GPIOB_BASE         0x40010C00
+#define GPIOB_CRH          (*((volatile uint32_t *)(GPIOB_BASE + 0x04)))
+#define GPIOB_BSHR         (*((volatile uint32_t *)(GPIOB_BASE + 0x10)))
+
+#define LED_PIN_BLUE       12
+#define LED_PIN_GREEN      13
+#define LED_PIN_RED        14
+
+#define LED_BLUE_ON()      (GPIOB_BSHR = (1 << (LED_PIN_BLUE + 16)))
+#define LED_GREEN_ON()     (GPIOB_BSHR = (1 << (LED_PIN_GREEN + 16)))
+#define LED_RED_ON()       (GPIOB_BSHR = (1 << (LED_PIN_RED + 16)))
+#define LED_ALL_OFF()      (GPIOB_BSHR = (1 << LED_PIN_BLUE) | (1 << LED_PIN_GREEN) | (1 << LED_PIN_RED))
+
+
+// Function Prototypes
+void Node_Hardware_Init(void);
+void Node_Task_Update(void);
+void Update_Diagnostic_LEDs(void);
+void Set_LED_State(LED_State_t new_state);  
+
+
+// === SYSTEM MAIN === 
 int main(void) {
-    // 1. Initialize System Clock to 72MHz and start CAN
+    // 1. Boot System Infrastructure
     SystemClock_72MHz_Init();
+    Timer_Init(); // This starts the 1ms hardware interrupts for our timebase!
     CAN_Init();
 
-#if (NODE_MODE == 0)
-    // =========================================================================
-    // MASTER DATALOGGER BEHAVIOR
-    // =========================================================================
-    tx_frame.id = SYNC_PULSE;  // 0x001
-    tx_frame.length = 0;       // Sync pulse needs 0 payload bytes!
-
-    CAN_Frame_TypeDef rx_frame;
+    // 2. Boot User-Specific Hardware (Sensors & LEDs)
+    Node_Hardware_Init();
+    
 
     while(1) {
-        // 1. Fire the Master Sync Pulse onto the bus
-        CAN_Transmit(&tx_frame);
-        
-        // 2. Give the slave nodes a brief window to arbitrate and respond
-        Delay_ms(10); 
-
-        // 3. Check if we got a response back from the Slave Node in FIFO 0
-        while (CAN_Receive(&rx_frame, 0)) {
-            if (rx_frame.id == IMU_ACCEL) {
-                sensor_packets_received++; // Breakpoint here in debugger!
-                
-                // Optional: Unpack the float data sent by the slave
-                float* received_val = (float*)rx_frame.data;
-                (void)received_val; // Inspect this in your watch window
-            }
+        // --- SYSTEM MAINTENANCE ---
+        // Prune any frame stuck in arbitration > 20ms. 
+        // If CAN_Prune returns > 0, mailboxes were cleared, so trigger the stuck alert LED
+        if (CAN_Prune_Mailboxes(20) > 0) {
+            stuck_alert_active = 1;
+            last_stuck_alert_time = Millis();
         }
 
-        // 4. Wait ~500ms before firing the next sync pulse (for easy visual debugging)
-        Delay_ms(500);
-    }
+        // --- DIAGNOSTICS ---
+        Update_Diagnostic_LEDs();
 
-#else
-    // =========================================================================
-    // SLAVE SENSOR NODE BEHAVIOR (e.g., IMU Node)
-    // =========================================================================
-    tx_frame.id = IMU_ACCEL;   // 0x001 from your header
-    tx_frame.length = 4;       // Sending a 4-byte float
-
-    // The slave main loop does literally nothing! 
-    // It sleeps while the CAN hardware filter and ISR do 100% of the work.
-    while(1) {
-        // __WFI(); // Optional: Put RISC-V core into low-power sleep
+        // --- USER TASKS ---
+        Node_Task_Update();
     }
-#endif
 }
 
-// =============================================================================
-// HARDWARE INTERRUPT ROUTINE (Fires ONLY when a message hits FIFO 0)
-// This must be in main.c so each node can execute its own custom behavior
-// =============================================================================
+
+// --- USER ZONE 1: HARDWARE SETUP ---
+
+void Node_Hardware_Init(void) {
+    // 1. Initialize the ARGB LED pins
+    TIM1_red_Init();
+    TIM1_green_Init();
+    
+    // 2. Initialize magnetic encoders or here
+    // ...
+
+    // 3. Pre-configure the IDs for the multiple frames we intend to send
+    tx_queue[0].id = WAL_SPEED;
+    tx_queue[0].length = 4;
+    
+}
+
+
+
+// --- USER ZONE 2: MAIN LOOP TASKS (Background Data Preparation) ---
+
+void Node_Task_Update(void) {
+    // Continuously read physical sensors in the background at maximum speed
+    uint16_t speed_val = 0XFA51;  // e.g., Speed calculated from hall effect
+    uint16_t angle_val = 0X7117; // e.g., Tie-rod geometry from SPI magnetic encoder
+    
+    // Load Sensor 1 into Frame 0 Bytes 1-2
+    uint8_t* ptr_speed = (uint8_t*)&speed_val;
+
+    __disable_irq(); // Disable interrupts to prevent tearing while updating the tx_queue
+    tx_queue[0].data[0] = ptr_speed[0];
+    tx_queue[0].data[1] = ptr_speed[1];
+    
+    // Load Sensor 2 into Frame 0 Bytes 3-4
+    uint8_t* ptr_angle = (uint8_t*)&angle_val;
+    tx_queue[0].data[3] = ptr_angle[0];
+    tx_queue[0].data[4] = ptr_angle[1];
+    __enable_irq(); // Re-enable interrupts after updating the tx_queue
+}
+
+
+
+// === USER ZONE 3: DIAGNOSTIC LED ENGINE ===
+
+void Set_LED_State(LED_State_t new_state) {
+    // Prevent constantly resetting the hardware timer if we are already in this state
+    if (current_led_state == new_state) {
+        return; 
+    }
+
+    // 1. Cleanly shut down current TIM1 operations before switching modes
+    TIM1->CTLR1 &= ~TIM_CEN;                                      // Stop Timer
+    TIM1->CCER &= ~(TIM_CC1E | TIM_CC1NE | TIM_CC2E | TIM_CC2NE); // Disable outputs
+    TIM1->DMAINTENR &= ~(TIM_CC1IE | TIM_CC2IE);                  // Disable interrupts
+    NVIC_DisableIRQ(TIM1_CC_IRQn);                                // Block ISR
+
+    // 2. Boot up the requested hardware animation
+    if (new_state == LED_STATE_HEALTHY) {
+        TIM1_green_Breathe();
+    } 
+    else if (new_state == LED_STATE_SYNC_TIMEOUT) {
+        TIM1_red_Blink();
+    } 
+    else if (new_state == LED_STATE_BUS_STUCK) {
+        TIM1_red_Breathe();
+    }
+
+    current_led_state = new_state; // Update the current state tracker
+}
+
+void Update_Diagnostic_LEDs(void) {
+    uint32_t current_time = Millis();
+
+    // RED Breathe (Mailbox Aborted)
+    if(stuck_alert_active){
+        set_LED_State(LED_STATE_BUS_STUCK);
+        if(current_time - last_stuck_alert_time > STUCK_ALERT_DURATION_MS){
+            stuck_alert_active = 0; // Clear the alert after the duration
+        }
+    }
+    // RED Blink (Sync Missing)
+    else if(current_time - last_sync_time > SYNC_TIMEOUT_MS){
+        set_LED_State(LED_STATE_SYNC_TIMEOUT);
+    }
+    // GREEN Breathe (Sync OK)
+    else{
+        set_LED_State(LED_STATE_HEALTHY);
+    }
+}
+
+
+// ==============================================================================
+// USER ZONE 4: INCOMING CAN MESSAGE HANDLER (ISR)
+// ==============================================================================
 __attribute__((interrupt("WCH-Interrupt-fast"))) 
 void USB_LP_CAN1_RX0_IRQHandler(void) {
-    CAN_Frame_TypeDef irq_rx_frame;
+    CAN_Frame_TypeDef rx_frame;
 
-    // Read message out of FIFO 0 (This also releases the hardware buffer)
-    if (CAN_Receive(&irq_rx_frame, 0)) {
+    if (CAN_Receive(&rx_frame, 0)) {
         
-        // Did the Master Datalogger just drop a Sync Pulse?
-        if (CAN_Is_Sync(&irq_rx_frame)) {
-            sync_pulses_received++; // Breakpoint here on the Slave board!
-
-#if (NODE_MODE == 1)
-            // --- We are the Slave! Immediately respond with sensor data ---
-            simulated_sensor_val += 0.5f; // Increment fake data to see it change
+        // --- TDMA SYNCHRONIZATION REFLEX ---
+        if (CAN_Is_Sync(&rx_frame)) {
             
-            // Pack the float into the 4-byte payload
-            uint8_t* byte_ptr = (uint8_t*)&simulated_sensor_val;
-            tx_frame.data[0] = byte_ptr[0];
-            tx_frame.data[1] = byte_ptr[1];
-            tx_frame.data[2] = byte_ptr[2];
-            tx_frame.data[3] = byte_ptr[3];
-
-            // Fire it back across the wire!
-            CAN_Transmit(&tx_frame);
-#endif
+            // 1. Immediately reset the timeout stopwatch! (Driven by TIM2 interrupts)
+            last_sync_time = millis();
+            
+            // 2. Iterate through the array and fire all prepared sensor frames
+            for (uint8_t i = 0; i < NUM_TX_MESSAGES; i++) {
+                CAN_Transmit(&tx_queue[i]);
+            }
         }
     }
 }
