@@ -162,7 +162,7 @@ int8_t CAN_Transmit(const CAN_Frame_TypeDef* msg){
         CAN_TX_MBOX[mailbox].TXMDHR = (msg->data[4] << 0) | (msg->data[5] << 8) | (msg->data[6] << 16) | (msg->data[7] << 24); // Load Upper 4 bytes od payload
         CAN_TX_MBOX[mailbox].TXMIR |= (1 << 0); // Set the TXRQ bit to request transmission
 
-        tx_mailbox_timestamp[mailbox] = Millis(); // Store the timestamp of when this mailbox was used to initiate a transmission
+        tx_mailbox_timestamp[mailbox] = millis(); // Store the timestamp of when this mailbox was used to initiate a transmission
 
     }
     // Return the value of the mailbox that was found empty and used to load and queue for transmission
@@ -203,20 +203,25 @@ uint8_t CAN_Receive(CAN_Frame_TypeDef* msg, uint8_t fifo_num){
     return 0; // No message was read
 }
 
-int CAN_Prune_Mailboxes(uint32_t timeout_ms) {
-    uint32_t current_time = Millis();
-    uint32_t aborted_count = 0;
-    // Check each mailbox for pending transmissions and whether they have exceeded the timeout
-    for (int i = 0; i < 3; i++) {
-        if (!(CAN1_TSTATR & (1 << (26 + i)))) { // If the particular mailbox is not empty, the bit will read 0 (undergoing arbitration or waiting for ACK)
-            uint32_t elapsed_time = Millis() - tx_mailbox_timestamp[i];
-            if (elapsed_time > timeout_ms) {
-                // Clear the mailbox by resetting the TXRQ bit
-                CAN_TX_MBOX[i].TXMIR &= ~(1 << 0); // Clear TXRQ bit
-                tx_mailbox_timestamp[i] = 0; // Reset timestamp
-                aborted_count++; // Increment the count of aborted mailboxes
+uint8_t CAN_Prune_Mailboxes(uint32_t timeout_ms) {
+    uint32_t current_time = millis();
+    uint8_t aborted_count = 0;
+    
+    // Check all 3 hardware transmit mailboxes
+    for (uint8_t i = 0; i < 3; i++) {
+        // Check Transmit Mailbox Empty bit (TME0 = bit 26, TME1 = bit 27, TME2 = bit 28)
+        // If the bit is 0, the mailbox is FULL and actively fighting for arbitration on the bus
+        uint8_t is_mailbox_full = !(CAN1_TSTATR & (1 << (26 + i)));
+        
+        if (is_mailbox_full) {
+            // Has this frame been trapped in arbitration longer than our allowed window?
+            if ((current_time - tx_mailbox_timestamp[i]) >= timeout_ms) {
+                
+                // FORCE ABORT: Write '1' to ABRQx (Bit 7 for MBOX0, Bit 15 for MBOX1, Bit 23 for MBOX2)
+                CAN1_TSTATR |= (1 << (7 + (i * 8)));
+                aborted_count++;
             }
         }
     }
-    return aborted_count; // Return the number of mailboxes that were cleared due to timeout
+    return aborted_count;
 }

@@ -7,7 +7,7 @@
 // 1. MULTI-NODE CONFIGURATION
 // Define how many distinct frames this specific board needs to broadcast
 // ==============================================================================
-#define NUM_TX_MESSAGES 2
+#define NUM_TX_MESSAGES 1
 CAN_Frame_TypeDef tx_queue[NUM_TX_MESSAGES];
 
 // --- TIMING & DIAGNOSTIC TRACKING ---
@@ -49,7 +49,7 @@ LED_State_t current_led_state = LED_STATE_OFF;
 void Node_Hardware_Init(void);
 void Node_Task_Update(void);
 void Update_Diagnostic_LEDs(void);
-void Set_LED_State(LED_State_t new_state);  
+void set_LED_State(LED_State_t new_state); 
 
 
 // === SYSTEM MAIN === 
@@ -69,7 +69,7 @@ int main(void) {
         // If CAN_Prune returns > 0, mailboxes were cleared, so trigger the stuck alert LED
         if (CAN_Prune_Mailboxes(20) > 0) {
             stuck_alert_active = 1;
-            last_stuck_alert_time = Millis();
+            last_stuck_alert_time = millis();
         }
 
         // --- DIAGNOSTICS ---
@@ -124,7 +124,7 @@ void Node_Task_Update(void) {
 
 // === USER ZONE 3: DIAGNOSTIC LED ENGINE ===
 
-void Set_LED_State(LED_State_t new_state) {
+void set_LED_State(LED_State_t new_state) {
     // Prevent constantly resetting the hardware timer if we are already in this state
     if (current_led_state == new_state) {
         return; 
@@ -151,7 +151,7 @@ void Set_LED_State(LED_State_t new_state) {
 }
 
 void Update_Diagnostic_LEDs(void) {
-    uint32_t current_time = Millis();
+    uint32_t current_time = millis();
 
     // RED Breathe (Mailbox Aborted)
     if(stuck_alert_active){

@@ -54,7 +54,7 @@ int8_t CAN_Transmit(const CAN_Frame_TypeDef* msg); // Transmit function declarat
 
 uint8_t CAN_Receive(CAN_Frame_TypeDef* msg, uint8_t fifo_num); // Receive function declaration. Returns 1 if a message was received, 0 if FIFO is empty.
 
-int CAN_Prune_Mailboxes(uint32_t timeout_ms); // Prune mailboxes that have been waiting for transmission for longer than the specified timeout in milliseconds.
+uint8_t CAN_Prune_Mailboxes(uint32_t timeout_ms); // Prune mailboxes that have been waiting for transmission for longer than the specified timeout in milliseconds.
 
 static inline uint8_t CAN_Is_Sync(const CAN_Frame_TypeDef* msg) {
     return (msg->id == SYNC_PULSE);

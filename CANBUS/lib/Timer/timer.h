@@ -4,6 +4,6 @@
 #include <stdint.h>
 
 void Timer_Init(void);
-uint32_t Millis(void);
+uint32_t millis(void);
 
 #endif // TIMER_H

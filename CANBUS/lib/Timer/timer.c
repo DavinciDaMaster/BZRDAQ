@@ -36,7 +36,7 @@ void Timer_Init(void) {
     PFIC_IENR0 |= (1 << 28); // TIM2 global interrupt is IRQ28
 }
 
-uint32_t Millis(void){
+uint32_t millis(void){
     return sys_tick_millis;
 }
 
