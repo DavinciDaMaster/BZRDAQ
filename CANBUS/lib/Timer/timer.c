@@ -40,8 +40,9 @@ uint32_t millis(void){
     return sys_tick_millis;
 }
 
-__attribute__((interrupt("WCH-Interrupt-fast")))
-void TIM2_IRQHandler(void){
+void TIM2_IRQHandler(void) __attribute__((interrupt));
+void TIM2_IRQHandler(void)
+{
     if(TIM2_STATR & (1 << 0)) { // Check if update interrupt flag is set
         TIM2_STATR &= ~(1 << 0); // Clear the update interrupt flag
         sys_tick_millis++; // Increment the millisecond counter

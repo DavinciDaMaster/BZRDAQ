@@ -19,6 +19,6 @@ void TIM1_green_Blink(void);
 void TIM1_red_Breathe(void);
 void TIM1_green_Breathe(void);
 
-void TIM1_CC_IRQHandler(void);
+// void TIM1_CC_IRQHandler(void);
 
 #endif

@@ -28,7 +28,6 @@ void TIM1_green_Init(void)
     GPIOB->CFGHR |=  (0xB << ((13 - 8) * 4));
 }
 
-
 void TIM1_red_Blink(void)
 {
     /* Timer Configuration */
@@ -36,7 +35,7 @@ void TIM1_red_Blink(void)
     TIM1->ATRLR = 1249;
 
     /* Compare Register */
-    TIM1->CH2CVR = 1249;
+    TIM1->CH2CVR = 624;
 
     /* Channel 2 Output Compare
        Toggle on Compare Match */
@@ -64,7 +63,7 @@ void TIM1_green_Blink(void)
     TIM1->ATRLR = 1249;
 
     /* Compare Register */
-    TIM1->CH1CVR = 1249;
+    TIM1->CH1CVR = 624;
 
     /* Channel 1 Output Compare
        Toggle on Compare Match */
@@ -110,13 +109,13 @@ void TIM1_red_Breathe(void)
     TIM1->CTLR1 |= TIM_ARPE;
 
     /* Enable Compare Interrupt */
-    TIM1->DMAINTENR |= TIM_CC2IE;
+    // TIM1->DMAINTENR |= TIM_CC2IE;
 
-    /* Enable NVIC Interrupt */
-    NVIC_EnableIRQ(TIM1_CC_IRQn);
+    // /* Enable NVIC Interrupt */
+    // NVIC_EnableIRQ(TIM1_CC_IRQn);
 
-    /* Enable Global Interrupts */
-    __enable_irq();
+    // /* Enable Global Interrupts */
+    // __enable_irq();
 
     /* Load Registers */
     TIM1->SWEVGR |= TIM_UG;
@@ -151,13 +150,13 @@ void TIM1_green_Breathe(void)
     TIM1->CTLR1 |= TIM_ARPE;
 
     /* Enable Compare Interrupt */
-    TIM1->DMAINTENR |= TIM_CC1IE;
+    // TIM1->DMAINTENR |= TIM_CC1IE;
 
-    /* Enable NVIC Interrupt */
-    NVIC_EnableIRQ(TIM1_CC_IRQn);
+    // /* Enable NVIC Interrupt */
+    // NVIC_EnableIRQ(TIM1_CC_IRQn);
 
-    /* Enable Global Interrupts */
-    __enable_irq();
+    // /* Enable Global Interrupts */
+    // __enable_irq();
 
     /* Load Registers */
     TIM1->SWEVGR |= TIM_UG;
@@ -166,104 +165,54 @@ void TIM1_green_Breathe(void)
     TIM1->CTLR1 |= TIM_CEN;
 }
 
-void TIM1_CC_IRQHandler(void) __attribute__((interrupt("WCH-Interrupt-fast")));
-void TIM1_CC_IRQHandler(void)
-{
-    /* Channel 1 Compare Interrupt (Green LED) */
-    if (TIM1->INTFR & TIM_CC1IF)
+
+void clock_init(void){
+    /* 1. Enable HSE */
+    RCC->CTLR |= (1 << 16);               // HSEON = 1
+
+    /* 2. Wait until HSE is ready */
+    while (!(RCC->CTLR & (1 << 17)))
     {
-        TIM1->INTFR &= ~TIM_CC1IF;
-
-        if (direction)
-        {
-            if (brightness < PWM_ATRLR)
-                brightness++;
-            else
-                direction = 0;
-        }
-        else
-        {
-            if (brightness > 0)
-                brightness--;
-            else
-                direction = 1;
-        }
-
-        TIM1->CH1CVR = brightness;
     }
 
-    /* Channel 2 Compare Interrupt (Red LED) */
-    if (TIM1->INTFR & TIM_CC2IF)
+    /* 3. Disable PLL before configuring it */
+    RCC->CTLR &= ~(1 << 24);              // PLLON = 0
+
+    /* 4. Clear PLL configuration */
+    RCC->CFGR0 &= ~RCC_PLLSRC;             // Clear PLL source
+    RCC->CFGR0 &= ~RCC_PLLXTPRE;           // Clear HSE prescaler
+    RCC->CFGR0 &= ~RCC_PLLMULL;            // Clear PLL multiplier
+
+    /* 5. Configure PLL */
+    /* 5. Configure PLL */
+    RCC->CFGR0 |= RCC_PLLSRC;          // PLL source = HSE
+    RCC->CFGR0 |= (0x0F << 18);        // PLL multiplier = x18
+
+    /* 6. Configure bus prescalers */
+    RCC->CFGR0 &= ~((0x0F << 4) |          // Clear HPRE
+                    (0x07 << 8) |          // Clear PPRE1
+                    (0x07 << 11));         // Clear PPRE2
+
+    RCC->CFGR0 |= (0x04 << 8);             // PPRE1 = HCLK / 2
+
+    /* 7. Configure Flash wait states */
+    FLASH->ACTLR &= ~(0x07);
+    FLASH->ACTLR |=  (0x02);               // 2 wait states
+
+    /* 8. Enable PLL */
+    RCC->CTLR |= (1 << 24);                // PLLON = 1
+
+    /* 9. Wait until PLL is ready */
+    while (!(RCC->CTLR & (1 << 25)))
     {
-        TIM1->INTFR &= ~TIM_CC2IF;
+    }
 
-        if (direction)
-        {
-            if (brightness < PWM_ATRLR)
-                brightness++;
-            else
-                direction = 0;
-        }
-        else
-        {
-            if (brightness > 0)
-                brightness--;
-            else
-                direction = 1;
-        }
+    /* 10. Select PLL as system clock */
+    RCC->CFGR0 &= ~(0x03);                 // Clear SW[1:0]
+    RCC->CFGR0 |=  (0x02);                 // SW = 10 -> PLL
 
-        TIM1->CH2CVR = brightness;
+    /* 11. Wait until PLL is used as system clock */
+    while (((RCC->CFGR0 >> 2) & 0x03) != 0x02)
+    {
     }
 }
-
- void clock_init(void)
-    {
-        /* 1. Enable HSE */
-        RCC->CTLR |= (1 << 16);               // HSEON = 1
-
-        /* 2. Wait until HSE is ready */
-        while (!(RCC->CTLR & (1 << 17)))
-        {
-        }
-
-        /* 3. Disable PLL before configuring it */
-        RCC->CTLR &= ~(1 << 24);              // PLLON = 0
-
-        /* 4. Clear PLL configuration */
-        RCC->CFGR0 &= ~RCC_PLLSRC;             // Clear PLL source
-        RCC->CFGR0 &= ~RCC_PLLXTPRE;           // Clear HSE prescaler
-        RCC->CFGR0 &= ~RCC_PLLMULL;            // Clear PLL multiplier
-
-        /* 5. Configure PLL */
-        /* 5. Configure PLL */
-        RCC->CFGR0 |= RCC_PLLSRC;          // PLL source = HSE
-        RCC->CFGR0 |= (0x0F << 18);        // PLL multiplier = x18
-
-        /* 6. Configure bus prescalers */
-        RCC->CFGR0 &= ~((0x0F << 4) |          // Clear HPRE
-                        (0x07 << 8) |          // Clear PPRE1
-                        (0x07 << 11));         // Clear PPRE2
-
-        RCC->CFGR0 |= (0x04 << 8);             // PPRE1 = HCLK / 2
-
-        /* 7. Configure Flash wait states */
-        FLASH->ACTLR &= ~(0x07);
-        FLASH->ACTLR |=  (0x02);               // 2 wait states
-
-        /* 8. Enable PLL */
-        RCC->CTLR |= (1 << 24);                // PLLON = 1
-
-        /* 9. Wait until PLL is ready */
-        while (!(RCC->CTLR & (1 << 25)))
-        {
-        }
-
-        /* 10. Select PLL as system clock */
-        RCC->CFGR0 &= ~(0x03);                 // Clear SW[1:0]
-        RCC->CFGR0 |=  (0x02);                 // SW = 10 -> PLL
-
-        /* 11. Wait until PLL is used as system clock */
-        while (((RCC->CFGR0 >> 2) & 0x03) != 0x02)
-        {
-        }
-    }
