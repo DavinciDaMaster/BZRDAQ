@@ -13,37 +13,35 @@ int main(void)
     BSP_Init();
     Background_LED_Init();
 
-    // 1. Initialize static data for both buffers
-    tx_buffers[0].id = WAL_SPEED;
-    tx_buffers[0].dlc = 4;
+   // Setup the CAN IDs and Data Length Codes (DLC) once
+    tx_buffers[0].id  = 0x12;
+    tx_buffers[0].dlc = 6;  // msg_0x12 uses 6 bytes
     
-    tx_buffers[1].id = WAL_SPEED;
-    tx_buffers[1].dlc = 4;
-
-    uint32_t simulated_sensor_value = 0;
+    tx_buffers[1].id  = 0x12;
+    tx_buffers[1].dlc = 6;
 
     while (1) 
     {
-        // ------------------------------------------------------------------
-        // 2. PACK THE BACKGROUND BUFFER
-        // We write to the buffer the ISR is NOT currently looking at.
-        // ------------------------------------------------------------------
+        // 1. Determine which buffer is safe to write to
         uint8_t write_buffer = active_buffer ^ 1; 
 
-        simulated_sensor_value++;
+        // 2. Read your physical sensors (Mocked here)
+        uint16_t current_rpm  = Read_Engine_RPM();
+        int16_t  current_ect  = Read_Coolant_Temp();
+        uint8_t  current_gear = Get_Current_Gear();
+        uint8_t  current_batt = Read_Battery_Voltage();
 
-        tx_buffers[write_buffer].data.bytes[0] = 0xDE;
-        tx_buffers[write_buffer].data.bytes[1] = 0xAD;
-        tx_buffers[write_buffer].data.bytes[2] = 0xBE;
-        tx_buffers[write_buffer].data.bytes[3] = (simulated_sensor_value & 0xFF);
+        // 3. PACK THE DATA USING THE STRUCT NAMES
+        // The Union automatically places these into the correct byte indices!
+        tx_buffers[write_buffer].data.msg_0x12_engine.rpm       = current_rpm;
+        tx_buffers[write_buffer].data.msg_0x12_engine.ect       = current_ect;
+        tx_buffers[write_buffer].data.msg_0x12_engine.gear      = current_gear;
+        tx_buffers[write_buffer].data.msg_0x12_engine.battery_v = current_batt;
 
-        // ------------------------------------------------------------------
-        // 3. THE ATOMIC COMMIT
-        // Flipping a single bit instantly points the ISR to the new data.
-        // ------------------------------------------------------------------
+        // 4. ATOMIC COMMIT (Flip the buffer for the ISR to broadcast)
         active_buffer ^= 1;
 
-        // The CPU is now completely free. Read sensors, calculate logic, etc.
+        // Sleep/delay until next sensor polling cycle
         Delay_Ms(10); 
     }
 }
