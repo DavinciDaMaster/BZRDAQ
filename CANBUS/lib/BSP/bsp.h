@@ -24,7 +24,7 @@ typedef struct {
         uint32_t words[2];
 
         // --------------------------------------------------
-        // NODE 1: CHASSIS & DYNAMICS
+        // VEHICLE DYNAMICS
         // --------------------------------------------------
         struct __attribute__((packed)) {
             int16_t accel_x; // Bytes 1-2
@@ -52,7 +52,7 @@ typedef struct {
         } msg_0x51_brake_rear;
 
         // --------------------------------------------------
-        // NODE 2: POWERTRAIN
+        // POWERTRAIN
         // --------------------------------------------------
         struct __attribute__((packed)) {
             uint8_t coolant_flow;       // Byte 1
