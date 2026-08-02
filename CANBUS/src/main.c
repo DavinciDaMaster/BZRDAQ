@@ -1,72 +1,69 @@
 #include "ch32fun.h"
 #include "bsp.h"
 
-// Global Payload
-volatile uint32_t Payload = 0;
+// === DOUBLE BUFFER ==
+CAN_Frame_t tx_buffers[2];
+
+// Buffer that CAN Interrupt is allowed to broadcast(0 or 1)
+volatile uint8_t active_buffer = 0; 
 
 int main(void) 
 {
     SystemInit();
     BSP_Init();
-    Timer2_Stopwatch_Init();
+    Background_LED_Init();
 
-    uint32_t pwm_counter = 0;
+    // 1. Initialize static data for both buffers
+    tx_buffers[0].id = WAL_SPEED;
+    tx_buffers[0].dlc = 4;
+    
+    tx_buffers[1].id = WAL_SPEED;
+    tx_buffers[1].dlc = 4;
+
+    uint32_t simulated_sensor_value = 0;
 
     while (1) 
     {
-        uint32_t current_time = millis();
+        // ------------------------------------------------------------------
+        // 2. PACK THE BACKGROUND BUFFER
+        // We write to the buffer the ISR is NOT currently looking at.
+        // ------------------------------------------------------------------
+        uint8_t write_buffer = active_buffer ^ 1; 
 
-        // 1. STATE MACHINE EVALUATION
-        // The Master sends a pulse every 10ms. If 50ms pass with no pulse, we are disconnected.
-        uint8_t is_healthy = (current_time - last_sync_time < 50);
+        simulated_sensor_value++;
 
-        // 2. BREATHING MATH (1000ms Cycle length -> 500ms up, 500ms down)
-        uint32_t cycle = current_time % 1000; 
-        uint32_t brightness = (cycle < 500) ? cycle : (1000 - cycle);
+        tx_buffers[write_buffer].data.bytes[0] = 0xDE;
+        tx_buffers[write_buffer].data.bytes[1] = 0xAD;
+        tx_buffers[write_buffer].data.bytes[2] = 0xBE;
+        tx_buffers[write_buffer].data.bytes[3] = (simulated_sensor_value & 0xFF);
 
-        // 3. HIGH-SPEED SOFTWARE PWM
-        // Runs from 0 to 1000, resetting continuously.
-        if (++pwm_counter >= 1000) pwm_counter = 0;
+        // ------------------------------------------------------------------
+        // 3. THE ATOMIC COMMIT
+        // Flipping a single bit instantly points the ISR to the new data.
+        // ------------------------------------------------------------------
+        active_buffer ^= 1;
 
-        if (is_healthy) 
-        {
-            // --- HEALTHY: BREATHING GREEN ---
-            if (pwm_counter < brightness) GPIOB->BCR  = (1 << 13); // Active LOW: Turn ON Green
-            else                          GPIOB->BSHR = (1 << 13); // Active LOW: Turn OFF Green
-
-            // Pin Red and Blue HIGH (Completely OFF)
-            GPIOB->BSHR = (1 << 14) | (1 << 12); 
-        } 
-        else 
-        {
-            // --- FAULT: BREATHING RED ---
-            if (pwm_counter < brightness) GPIOB->BCR  = (1 << 14); // Active LOW: Turn ON Red
-            else                          GPIOB->BSHR = (1 << 14); // Active LOW: Turn OFF Red
-            
-            // Pin Green and Blue HIGH (Completely OFF)
-            GPIOB->BSHR = (1 << 13) | (1 << 12);
-        }
+        // The CPU is now completely free. Read sensors, calculate logic, etc.
+        Delay_Ms(10); 
     }
 }
 
-// ==============================================================================
-// INCOMING CAN ISR - THE HARDWARE TDMA TRIGGER
-// ==============================================================================
+// === INCOMING CAN ISR ====
 void USB_LP_CAN1_RX0_IRQHandler(void) __attribute__((interrupt));
 
 void USB_LP_CAN1_RX0_IRQHandler(void) 
 {
-    uint32_t rx_id = 0;
-    uint8_t rx_data[4] = {0xDE, 0xAD, 0xBE, 0xEF};
+    CAN_Frame_t rx_frame;
     
     if (CAN1->RFIFO0 & CAN_RFIFO0_FMP0) 
     {
-        CAN_Receive(rx_data, &rx_id, FIFO);
+        // Pull message to clear interrupt flag
+        CAN_Receive(&rx_frame, FIFO);
 
-        // Reset the watchdog timer for the LED state machine
-        last_sync_time = millis();
+        // Reset the watchdog timer for the background LED state machine
+        last_sync_time = system_ms;
 
-        // Process Payload and Fire Response
-        CAN_Transmit(rx_data, 4);
+        // INSTANT FIRE-AND-FORGET RESPONSE (Always grabs the freshest committed buffer)
+        CAN_Transmit(&tx_buffers[active_buffer]);
     }
 }

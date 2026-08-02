@@ -5,31 +5,34 @@
 #include <stdint.h>
 #include <stddef.h>
 
-// ==============================================================================
-// CONFIGURATION & MACROS
-// ==============================================================================
+// === CONFIGURATION & MACROS ===
 #define SYNC_PULSE      0x000
 #define WAL_SPEED       0x021
 #define WAR_STEERING    0x022
 
-#define TRANSMIT_ID  WAR_STEERING
 
 #define FIFO            0
 #define BAUD_500kbps    ( (2 << 24) | (13 << 16) | (2 << 20) | (7) )
 
-// Global Timeout Tracking
+typedef struct {
+    uint32_t id;
+    uint8_t  dlc;
+    union {
+        uint8_t  bytes[8];
+        uint16_t halfwords[4];
+        uint32_t words[2];
+    } data;
+} CAN_Frame_t;
+
+// Global timeout tracked by the background LED timer
 extern volatile uint32_t last_sync_time;
+extern volatile uint32_t system_ms;
 
-// ==============================================================================
-// FUNCTION PROTOTYPES
-// ==============================================================================
+// === FUNCTION PROTOTYPES ===
 void BSP_Init(void);
-size_t CAN_Receive(uint8_t *dst, uint32_t *id, uint8_t fifo);
-int CAN_Transmit(const uint8_t *src, size_t size);
+void Background_LED_Init(void);
 
-// Timekeeping
-void Timer2_Stopwatch_Init(void);
-uint32_t micros(void);
-uint32_t millis(void);
-
+// Frame-based CAN functions
+void CAN_Receive(CAN_Frame_t *frame, uint8_t fifo);
+int  CAN_Transmit(const CAN_Frame_t *frame);
 #endif // BSP_H
