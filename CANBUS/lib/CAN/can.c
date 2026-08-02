@@ -2,62 +2,70 @@
 #include <stdio.h>
 
 void CAN_Init(void) {
-    // 1. Enable Clocks for CAN, Alternate Functions, and GPIO Ports A & B
-    RCC->APB2PCENR |= RCC_APB2Periph_AFIO | RCC_APB2Periph_GPIOB | RCC_APB2Periph_GPIOA;
+    // 1. Enable CAN Hardware Clock
     RCC->APB1PCENR |= RCC_APB1Periph_CAN1;
+    RCC->APB2PCENR |= RCC_APB2Periph_AFIO;
 
-    // 2. Hardware Pin Setup
+    // 2. Hardware Pin Setup using ch32fun macros (Proven to work!)
     // Remap CAN1 RX/TX to PB8 and PB9
     AFIO->PCFR1 &= ~(3 << 13); 
     AFIO->PCFR1 |=  (2 << 13); 
 
-    // PB8 (RX): Input Floating
-    GPIOB->CFGHR &= ~(0xF << 0);
-    GPIOB->CFGHR |=  (0x4 << 0); 
-    
-    // PB9 (TX): Alternate Function Push-Pull (50MHz)
-    GPIOB->CFGHR &= ~(0xF << 4);
-    GPIOB->CFGHR |=  (0xB << 4);
+    funPinMode(PB8, GPIO_CFGLR_IN_FLOAT);         // RX
+    funPinMode(PB9, GPIO_CFGLR_OUT_50Mhz_AF_PP);  // TX
 
-    // PA4 (STB): General Purpose Output Push-Pull
-    GPIOA->CFGLR &= ~(0xF << 16);
-    GPIOA->CFGLR |=  (0x3 << 16);
+    // 3. WAKE UP THE TRANSCEIVER
+    funPinMode(PA4, GPIO_CFGLR_OUT_10Mhz_PP);     // Configure STB Pin
+    funDigitalWrite(PA4, FUN_LOW);                // Drive STB LOW to Wake Up
     
-    // WAKE UP THE TRANSCEIVER (Pull PA4 LOW)
-    GPIOA->BCR = (1 << 4);
+    // Give the physical transceiver 1ms to power up
+    // Delay_Ms(1);
 
-    // 3. Initialize CAN Peripheral
+    // 4. Initialize CAN Peripheral
     CAN1->CTLR &= ~(uint32_t)CAN_CTLR_SLEEP; // Wake up CAN macrocell
     CAN1->CTLR |= CAN_CTLR_INRQ;             // Request Init mode
     CAN1->CTLR &= ~(uint32_t)CAN_CTLR_NART;  // Enable automatic retransmission
     
-    while (!(CAN1->STATR & CAN_STATR_INAK)); // Wait for Init acknowledgment
-
-    // 4. Set 8MHz Baud Rate
-    // --- For 500 kbps ---
-    CAN1->BTIMR = (0 << 24) | (2 << 20) | (11 << 16) | 0; 
+    CAN1->CTLR |= (1 << 6); // CAN_CTLR_ABOM bit
     
-    // --- For 1 Mbps  ---
-    // CAN1->BTIMR = (0 << 24) | (1 << 20) | (4 << 16) | 0; 
+    // Hardware Trap: Wait for Init acknowledgment
+    while (!(CAN1->STATR & CAN_STATR_INAK)); 
 
-    // 5. Setup Receive Filter (Accept ALL messages into FIFO 0)
+    // 5. Set 72MHz Baud Rate (Ensure you pick the right one!)
+    // --- For 1 Mbps ---
+    //CAN1->BTIMR = (0 << 24) | (1 << 20) | (8 << 16) | 5; 
+    
+    // --- For 500 kbps (Uncomment if needed instead) ---
+    CAN1->BTIMR = (0 << 24) | (2 << 20) | (11 << 16) | 8; 
+
+   // 6. Setup Receive Filter (ACCEPT EVERYTHING FOR DEBUGGING)
     CAN1->FCTLR |= FCTLR_FINIT; 
-    CAN1->sFilterRegister[0].FR1 = 0x0;
-    CAN1->sFilterRegister[0].FR2 = 0x0; 
-    CAN1->FAFIFOR = (0 << 0); // Assign to FIFO 0
-    CAN1->FMCFGR  = (0 << 0); // Mask mode
-    CAN1->FSCFGR  = (1 << 0); // 32-bit scale
-    CAN1->FWR     = (1 << 0); // Enable filter 0
-    CAN1->FCTLR &= ~FCTLR_FINIT; 
-
-    // 6. ENABLE HARDWARE INTERRUPTS
-    // Tell the CAN hardware to generate an interrupt when FIFO 0 receives a message
-    CAN1->INTENR |= CAN_INTENR_FMPIE0;
     
-    // Enable the CAN RX0 interrupt line in the RISC-V NVIC core
+    CAN1->sFilterRegister[0].FR1 = 0x00000000;
+    CAN1->sFilterRegister[0].FR2 = 0x00000000; // Mask of 0 = Ignore filtering 
+    
+    CAN1->FAFIFOR &= ~(1 << 0); 
+    CAN1->FMCFGR  &= ~(1 << 0); 
+    CAN1->FSCFGR  |=  (1 << 0); 
+    CAN1->FWR     |=  (1 << 0); 
+    CAN1->FCTLR   &= ~FCTLR_FINIT;
+    // // 6. Setup Receive Filter (Strictly accept ONLY the Master Sync Pulse)
+    // CAN1->FCTLR |= FCTLR_FINIT; 
+    
+    // CAN1->sFilterRegister[0].FR1 = (SYNC_PULSE << 21);
+    // CAN1->sFilterRegister[0].FR2 = 0xFFFFFFFF; 
+    
+    // CAN1->FAFIFOR &= ~(1 << 0); // Assign Filter 0 to FIFO 0
+    // CAN1->FMCFGR  &= ~(1 << 0); // Set Filter 0 to Mask Mode
+    // CAN1->FSCFGR  |=  (1 << 0); // Set Filter 0 to 32-bit scale
+    // CAN1->FWR     |=  (1 << 0); // Enable Filter 0
+    // CAN1->FCTLR   &= ~FCTLR_FINIT; 
+
+    // 7. ENABLE HARDWARE INTERRUPTS
+    CAN1->INTENR |= CAN_INTENR_FMPIE0;
     NVIC_EnableIRQ(USB_LP_CAN1_RX0_IRQn);
 
-    // 7. Exit Init Mode and go live
+    // 8. Exit Init Mode and go live
     CAN1->CTLR &= ~(uint32_t)CAN_CTLR_INRQ;
     while (CAN1->STATR & CAN_STATR_INAK); 
 }
@@ -92,17 +100,23 @@ int CAN_Transmit(CAN_Frame_TypeDef *frame) {
 }
 
 size_t CAN_Receive(uint8_t *dst, uint32_t *id, uint8_t fifo) {
-    // Extract Standard ID
-    *id = (CAN_RXMI0R_STID & (uint32_t)CAN1->sFIFOMailBox[fifo].RXMIR) >> 21;
+    // 1. Safely Extract the ID (Check if it's Extended or Standard)
+    if (CAN1->sFIFOMailBox[fifo].RXMIR & CAN_RXMI0R_IDE) {
+        *id = (CAN1->sFIFOMailBox[fifo].RXMIR & CAN_RXMI0R_EXID) >> 3; // 29-bit
+    } else {
+        *id = (CAN1->sFIFOMailBox[fifo].RXMIR & CAN_RXMI0R_STID) >> 21; // 11-bit
+    }
+
+    // 2. Extract Data Length
     size_t size = CAN_RXMDT0R_DLC & CAN1->sFIFOMailBox[fifo].RXMDTR;
 
-    // Extract Payload
+    // 3. Extract Payload
     for (size_t i = 0; i < size; i++) {
         if (i < 4) dst[i] = CAN1->sFIFOMailBox[fifo].RXMDLR >> (i * 8);
         else       dst[i] = CAN1->sFIFOMailBox[fifo].RXMDHR >> ((i - 4) * 8);
     }
 
-    // Release the hardware FIFO mailbox so it can receive the next message
+    // 4. THIS PREVENTS THE FREEZE: Release the hardware FIFO mailbox
     if (fifo == 0) CAN1->RFIFO0 |= CAN_RFIFO0_RFOM0;
     else           CAN1->RFIFO1 |= CAN_RFIFO1_RFOM1;
 
@@ -336,3 +350,12 @@ size_t CAN_Receive(uint8_t *dst, uint32_t *id, uint8_t fifo) {
 //     }
 //     return aborted_count;
 // }
+// //5. Setup Receive Filter (Accept ALL messages into FIFO 0)
+//     CAN1->FCTLR |= FCTLR_FINIT; 
+//     CAN1->sFilterRegister[0].FR1 = 0x0;
+//     CAN1->sFilterRegister[0].FR2 = 0x0; 
+//     CAN1->FAFIFOR = (0 << 0); // Assign to FIFO 0
+//     CAN1->FMCFGR  = (0 << 0); // Mask mode
+//     CAN1->FSCFGR  = (1 << 0); // 32-bit scale
+//     CAN1->FWR     = (1 << 0); // Enable filter 0
+//     CAN1->FCTLR &= ~FCTLR_FINIT; 

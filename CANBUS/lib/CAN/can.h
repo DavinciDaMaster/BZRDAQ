@@ -7,8 +7,15 @@
 
 // --- TDMA CONFIGURATION ---
 // Define the specific ID the Master node transmits to trigger the slaves
-#define MASTER_SYNC_ID 0x000 
-#define WAL_SPEED      0x021 
+#define SYNC_PULSE          0X000
+#define ACCEL               0X001
+#define GYRO                0X011
+#define WAL_SPEED           0X021
+#define WAR_STEERING        0X031
+#define BPTF_BIAS           0X041
+#define BPTR                0X051
+#define POWERTRAIN          0X002
+#define FLOW_TEMP           0x012
 
 // Our payload structure
 typedef struct {
