@@ -18,16 +18,11 @@ void BSP_Init(void)
     AFIO->PCFR1 &= ~(3 << 13); 
     AFIO->PCFR1 |=  (2 << 13); 
 
-    // --- GPIOA: CAN STBY ---
-    GPIOA->CFGLR &= ~(0xF << (1*4));
-    GPIOA->CFGLR |=  (0x1 << (1*4));  // PA1: CAN STBY (10MHz Push-Pull)
-
-    // --- GPIOB: CAN & RGB LEDs ---
+    // --- GPIOB: RGB LEDs ---
     GPIOB->CFGHR &= ~((0xF << (0 * 4)) | (0xF << (1 * 4)) | (0xF << (4 * 4)) | (0xF << (5 * 4)) | (0xF << (6 * 4)));
     GPIOB->CFGHR |=  ((0x4 << (0 * 4)) | (0xB << (1 * 4)) | (0x1 << (4 * 4)) | (0x1 << (5 * 4)) | (0x1 << (6 * 4)));
 
     // --- DEFAULT PIN STATES ---
-    GPIOA->BCR  = (1 << 1);  // CAN STBY LOW (Wakes up transceiver)
     GPIOB->BSHR = (1 << 12) | (1 << 13) | (1 << 14); // LEDs OFF
 
     // --- CAN1 SETUP ---
@@ -86,9 +81,9 @@ void TIM2_IRQHandler(void) {
             else                                 GPIOB->BSHR = (1 << 13); 
             GPIOB->BSHR = (1 << 12) | (1 << 14); 
         } else {
-            if (pwm_counter < scaled_brightness) GPIOB->BCR  = (1 << 12); // Red ON
-            else                                 GPIOB->BSHR = (1 << 12); // Red OFF
-            GPIOB->BSHR = (1 << 13) | (1 << 14); 
+            if (pwm_counter < scaled_brightness) GPIOB->BCR  = (1 << 14); // Red ON
+            else                                 GPIOB->BSHR = (1 << 14); // Red OFF
+            GPIOB->BSHR = (1 << 13) | (1 << 12); 
         }
     }
 }
