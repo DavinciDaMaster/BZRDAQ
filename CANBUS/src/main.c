@@ -52,11 +52,9 @@ int main(void)
             // 3. Pack data into the Mega Struct
             // IMPORTANT: Use __builtin_bswap16() on 16-bit integers to flip 
             // the Little-Endian memory to Big-Endian (Motorola) for the Master!
-            tx_buffers[write_buffer].data.WAR_STEERING_0X31.wheel_angle_right = 
-                (int16_t)__builtin_bswap16((uint16_t)global_wheel_angle);  
+            tx_buffers[write_buffer].data.WAR_STEERING_0X31.wheel_angle_right = global_wheel_angle;  
                 
-            tx_buffers[write_buffer].data.WAR_STEERING_0X31.steering_angle = 
-                (int16_t)__builtin_bswap16((uint16_t)global_steering); 
+            tx_buffers[write_buffer].data.WAR_STEERING_0X31.steering_angle = global_steering; 
 
             // 4. Atomic Commit (Points CAN ISR to the new data instantly)
             active_buffer ^= 1;
