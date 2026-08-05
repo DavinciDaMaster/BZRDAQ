@@ -3,9 +3,8 @@
 volatile uint16_t brightness = 0;
 volatile int8_t direction = 1;
 
-// ==============================================================================
-// INITIALIZATION
-// ==============================================================================
+// === INITIALIZATION ===
+
 void TIM1_red_Init(void)
 {
     /* Enable Peripheral Clocks */
@@ -30,9 +29,9 @@ void TIM1_green_Init(void)
     GPIOB->CFGHR |=  (0xB << ((13 - 8) * 4));
 }
 
-// ==============================================================================
-// BLINK FUNCTIONS (100% Hardware Driven)
-// ==============================================================================
+
+// === BLINK FUNCTIONS (100% Hardware Driven) ===
+
 void TIM1_red_Blink(void)
 {
     /* Timer Configuration */
@@ -47,9 +46,11 @@ void TIM1_red_Blink(void)
     TIM1->CH2CVR = 1249;
     TIM1->CH1CVR = 0;
 
-    /* 3. Reset all enable/polarity bits, then Enable BOTH as Active Low */
+    /* 3. Reset all enable, then Enable BOTH as Active Low */
     TIM1->CCER &= ~(TIM_CC1E | TIM_CC1NE | (1 << 3) | TIM_CC2E | TIM_CC2NE | (1 << 7));
-    TIM1->CCER |= TIM_CC1NE | (1 << 3) | TIM_CC2NE | (1 << 7);
+  
+    TIM1->CCER &= ~(TIM_CC1E | TIM_CC1NE | (1 << 3) | TIM_CC2E | TIM_CC2NE | (1 << 7));
+    TIM1->CCER |= TIM_CC1NE | TIM_CC2NE;
 
     /* 4. Disable CC interrupts (Blinking is handled by hardware toggle) */
     TIM1->DMAINTENR &= ~(TIM_CC1IE | TIM_CC2IE);
@@ -76,7 +77,9 @@ void TIM1_green_Blink(void)
 
     /* 3. Reset all enable/polarity bits, then Enable BOTH as Active Low */
     TIM1->CCER &= ~(TIM_CC1E | TIM_CC1NE | (1 << 3) | TIM_CC2E | TIM_CC2NE | (1 << 7));
-    TIM1->CCER |= TIM_CC1NE | (1 << 3) | TIM_CC2NE | (1 << 7);
+
+    TIM1->CCER &= ~(TIM_CC1E | TIM_CC1NE | (1 << 3) | TIM_CC2E | TIM_CC2NE | (1 << 7));
+    TIM1->CCER |= TIM_CC1NE | TIM_CC2NE;
 
     /* 4. Disable CC interrupts */
     TIM1->DMAINTENR &= ~(TIM_CC1IE | TIM_CC2IE);
@@ -87,9 +90,9 @@ void TIM1_green_Blink(void)
     TIM1->CTLR1 |= TIM_CEN;
 }
 
-// ==============================================================================
-// BREATHE FUNCTIONS (Hardware PWM + Software Animation)
-// ==============================================================================
+
+// === BREATHE FUNCTIONS (Hardware PWM + Software Animation) ===
+
 void TIM1_red_Breathe(void)
 {
     TIM1->PSC   = PWM_PSC;
@@ -109,7 +112,9 @@ void TIM1_red_Breathe(void)
 
     /* 3. Reset all enable/polarity bits, then Enable BOTH as Active Low */
     TIM1->CCER &= ~(TIM_CC1E | TIM_CC1NE | (1 << 3) | TIM_CC2E | TIM_CC2NE | (1 << 7));
-    TIM1->CCER |= TIM_CC1NE | (1 << 3) | TIM_CC2NE | (1 << 7);
+  
+    TIM1->CCER &= ~(TIM_CC1E | TIM_CC1NE | (1 << 3) | TIM_CC2E | TIM_CC2NE | (1 << 7));
+    TIM1->CCER |= TIM_CC1NE | TIM_CC2NE;
     
     /* 4. Enable ONLY the Red interrupt, disable Green */
     TIM1->DMAINTENR &= ~TIM_CC1IE;
@@ -142,8 +147,9 @@ void TIM1_green_Breathe(void)
 
     /* 3. Reset all enable/polarity bits, then Enable BOTH as Active Low */
     TIM1->CCER &= ~(TIM_CC1E | TIM_CC1NE | (1 << 3) | TIM_CC2E | TIM_CC2NE | (1 << 7));
-    TIM1->CCER |= TIM_CC1NE | (1 << 3) | TIM_CC2NE | (1 << 7);
-    
+    TIM1->CCER &= ~(TIM_CC1E | TIM_CC1NE | (1 << 3) | TIM_CC2E | TIM_CC2NE | (1 << 7));
+    TIM1->CCER |= TIM_CC1NE | TIM_CC2NE;
+  
     /* 4. Enable ONLY the Green interrupt, disable Red */
     TIM1->DMAINTENR &= ~TIM_CC2IE;
     TIM1->DMAINTENR |= TIM_CC1IE;
@@ -156,9 +162,8 @@ void TIM1_green_Breathe(void)
     TIM1->CTLR1 |= TIM_CEN;
 }
 
-// ==============================================================================
-// ISR ANIMATOR FOR BREATHE
-// ==============================================================================
+// === ISR ANIMATOR FOR BREATHE ===
+
 void TIM1_CC_IRQHandler(void) __attribute__((interrupt));
 void TIM1_CC_IRQHandler(void)
 {
