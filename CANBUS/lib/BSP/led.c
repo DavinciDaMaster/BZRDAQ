@@ -44,8 +44,18 @@ void TIM1_red_Blink(void)
     TIM1->CHCTLR1 &= ~(0xFF << 8);
     TIM1->CHCTLR1 |=  (0x3 << 12);
 
-    /* Enable Complementary Output */
-    TIM1->CCER |= TIM_CC2NE;
+    /* ========================================================== */
+    /* FIX 1: SET OUTPUT IDLE STATES TO HIGH (LEDs OFF)           */
+    /* ========================================================== */
+    TIM1->CTLR2 |= (1 << 9) | (1 << 11);
+
+    /* Turn OFF Green (CH1) */
+    TIM1->CCER &= ~(TIM_CC1E | TIM_CC1NE);
+
+    /* ========================================================== */
+    /* FIX 2: ENABLE RED (CH2) AND SET POLARITY TO ACTIVE LOW     */
+    /* ========================================================== */
+    TIM1->CCER |= TIM_CC2NE | (1 << 7);
 
     /* Main Output Enable */
     TIM1->BDTR |= TIM_MOE;
@@ -72,8 +82,18 @@ void TIM1_green_Blink(void)
     TIM1->CHCTLR1 &= ~(0xFF);
     TIM1->CHCTLR1 |=  (0x3 << 4);
 
-    /* Enable Complementary Output */
-    TIM1->CCER |= TIM_CC1NE;
+    /* ========================================================== */
+    /* FIX 1: SET OUTPUT IDLE STATES TO HIGH (LEDs OFF)           */
+    /* ========================================================== */
+    TIM1->CTLR2 |= (1 << 9) | (1 << 11);
+
+    /* Turn OFF Red (CH2) */
+    TIM1->CCER &= ~(TIM_CC2E | TIM_CC2NE);
+
+    /* ========================================================== */
+    /* FIX 2: ENABLE GREEN (CH1) AND SET POLARITY TO ACTIVE LOW   */
+    /* ========================================================== */
+    TIM1->CCER |= TIM_CC1NE | (1 << 3);
 
     /* Main Output Enable */
     TIM1->BDTR |= TIM_MOE;
