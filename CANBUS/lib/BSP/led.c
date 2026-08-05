@@ -84,7 +84,6 @@ void TIM1_green_Blink(void)
     TIM1->CTLR1 |= TIM_CEN;
 }
 
-
 void TIM1_red_Breathe(void)
 {
     TIM1->PSC   = PWM_PSC;
@@ -99,12 +98,20 @@ void TIM1_red_Breathe(void)
     direction  = 1;
     TIM1->CH2CVR = brightness;
 
-    /* --- THE CRITICAL TWEAK: Turn OFF Green (CH1) --- */
+    /* ========================================================== */
+    /* FIX 1: SET OUTPUT IDLE STATES TO HIGH (LEDs OFF)           */
+    /* Bit 9 is OIS1N (Green Idle), Bit 11 is OIS2N (Red Idle)    */
+    /* ========================================================== */
+    TIM1->CTLR2 |= (1 << 9) | (1 << 11); 
+
+    /* Turn OFF Green (CH1) */
     TIM1->CCER &= ~(TIM_CC1E | TIM_CC1NE);
 
-    /* Enable Red Outputs */
-    TIM1->CCER |= TIM_CC2E;
-    TIM1->CCER |= TIM_CC2NE;
+    /* ========================================================== */
+    /* FIX 2: ENABLE RED (CH2) AND SET POLARITY TO ACTIVE LOW     */
+    /* Bit 7 is CC2NP (Channel 2 Complementary Polarity)          */
+    /* ========================================================== */
+    TIM1->CCER |= TIM_CC2E | TIM_CC2NE | (1 << 7);
     
     TIM1->BDTR |= TIM_MOE;
     TIM1->CTLR1 |= TIM_ARPE;
@@ -129,12 +136,19 @@ void TIM1_green_Breathe(void)
     direction  = 1;
     TIM1->CH1CVR = brightness;
 
-    /* --- THE CRITICAL TWEAK: Turn OFF Red (CH2) --- */
+    /* ========================================================== */
+    /* FIX 1: SET OUTPUT IDLE STATES TO HIGH (LEDs OFF)           */
+    /* ========================================================== */
+    TIM1->CTLR2 |= (1 << 9) | (1 << 11); 
+
+    /* Turn OFF Red (CH2) */
     TIM1->CCER &= ~(TIM_CC2E | TIM_CC2NE);
 
-    /* Enable Green Outputs */
-    TIM1->CCER |= TIM_CC1E;
-    TIM1->CCER |= TIM_CC1NE;
+    /* ========================================================== */
+    /* FIX 2: ENABLE GREEN (CH1) AND SET POLARITY TO ACTIVE LOW   */
+    /* Bit 3 is CC1NP (Channel 1 Complementary Polarity)          */
+    /* ========================================================== */
+    TIM1->CCER |= TIM_CC1E | TIM_CC1NE | (1 << 3);
     
     TIM1->BDTR |= TIM_MOE;
     TIM1->CTLR1 |= TIM_ARPE;
@@ -145,10 +159,7 @@ void TIM1_green_Breathe(void)
     TIM1->CTLR1 |= TIM_CEN;
 }
 
-
-
 void TIM1_CC_IRQHandler(void) __attribute__((interrupt));
-
 void TIM1_CC_IRQHandler(void)
 {
     /* Channel 1 Compare Interrupt (Green LED) */
