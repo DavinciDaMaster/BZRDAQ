@@ -48,30 +48,35 @@ void BSP_Init(void)
     while (CAN1->STATR & CAN_STATR_INAK);
 }
 
-// ==============================================================================
-// 2. BACKGROUND TIMERS & LEDS
-// ==============================================================================
+// === 2. BACKGROUND TIMERS & LEDS ===
+
 void Background_LED_Init(void) {
-    RCC->APB1PCENR |= RCC_APB1Periph_TIM2;
-    TIM2->PSC = 72 - 1;         // 1MHz clock
-    TIM2->ATRLR = 100 - 1;      // 10kHz interrupt trigger (100us)
-    TIM2->DMAINTENR|= (1 << 0); 
-    NVIC_EnableIRQ(TIM2_IRQn);
-    TIM2->CTLR1 |= TIM_CEN;
+    RCC->APB1PCENR |= RCC_APB1Periph_TIM3;
+    
+    // Assuming 72MHz APB1 Clock
+    TIM3->PSC = 72 - 1;         // 1MHz clock
+    TIM3->ATRLR = 100 - 1;      // 10kHz interrupt trigger (100us)
+    TIM3->DMAINTENR |= (1 << 0); 
+    
+    NVIC_EnableIRQ(TIM3_IRQn);
+    TIM3->CTLR1 |= TIM_CEN;
 }
 
-void TIM2_IRQHandler(void) __attribute__((interrupt));
-void TIM2_IRQHandler(void) {
-    if(TIM2->INTFR & TIM_UIF) {
-        TIM2->INTFR = ~TIM_UIF; 
+void TIM3_IRQHandler(void) __attribute__((interrupt));
+void TIM3_IRQHandler(void) {
+    if(TIM3->INTFR & TIM_UIF) {
+        TIM3->INTFR = ~TIM_UIF; 
         
+        // 1. Maintain the critical system timer for main.c
         timer2_10k_ticks++;
-        if (timer2_10k_ticks % 10 == 0) system_ms++; // 1ms system tick
+        if (timer2_10k_ticks % 10 == 0) system_ms++;
 
+        // 2. CAN Health Watchdog
         uint8_t is_healthy = (system_ms - last_sync_time < 50);
         uint32_t cycle = system_ms % 2000; 
         uint32_t brightness = (cycle < 1000) ? cycle : (2000 - cycle);
 
+        // 3. 100Hz Software PWM
         uint32_t scaled_brightness = brightness / 10;
         static uint16_t pwm_counter = 0;
         if (++pwm_counter >= 100) pwm_counter = 0;
@@ -81,9 +86,9 @@ void TIM2_IRQHandler(void) {
             else                                 GPIOB->BSHR = (1 << 13); 
             GPIOB->BSHR = (1 << 12) | (1 << 14); 
         } else {
-            if (pwm_counter < scaled_brightness) GPIOB->BCR  = (1 << 14); // Red ON
-            else                                 GPIOB->BSHR = (1 << 14); // Red OFF
-            GPIOB->BSHR = (1 << 13) | (1 << 12); 
+            if (pwm_counter < scaled_brightness) GPIOB->BCR  = (1 << 12); 
+            else                                 GPIOB->BSHR = (1 << 12); 
+            GPIOB->BSHR = (1 << 13) | (1 << 14); 
         }
     }
 }
