@@ -2,6 +2,7 @@
 
 volatile uint16_t brightness = 0;
 volatile int8_t direction = 1;
+// Ronak was here
 
 void TIM1_red_Init(void)
 {
