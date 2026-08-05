@@ -168,7 +168,8 @@ void TIM1_CC_IRQHandler(void) __attribute__((interrupt));
 void TIM1_CC_IRQHandler(void)
 {
     /* Channel 1 Compare Interrupt (Green LED) */
-    if (TIM1->INTFR & TIM_CC1IF)
+    // FIX: Check the Flag (IF) AND the Enable Mask (IE)
+    if ((TIM1->INTFR & TIM_CC1IF) && (TIM1->DMAINTENR & TIM_CC1IE))
     {
         TIM1->INTFR &= ~TIM_CC1IF;
 
@@ -191,7 +192,8 @@ void TIM1_CC_IRQHandler(void)
     }
 
     /* Channel 2 Compare Interrupt (Red LED) */
-    if (TIM1->INTFR & TIM_CC2IF)
+    // FIX: Check the Flag (IF) AND the Enable Mask (IE)
+    if ((TIM1->INTFR & TIM_CC2IF) && (TIM1->DMAINTENR & TIM_CC2IE))
     {
         TIM1->INTFR &= ~TIM_CC2IF;
 
