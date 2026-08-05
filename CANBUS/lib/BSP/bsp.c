@@ -1,13 +1,14 @@
 #include "bsp.h"
+#include "led.h"
 
 // --- Global Timers ---
 volatile uint32_t last_sync_time = 0;
 volatile uint32_t system_ms = 0;
-volatile uint32_t timer2_10k_ticks = 0;
+volatile uint32_t timer3_10k_ticks = 0;
 
-// ==============================================================================
-// 1. UNIFIED CORE HARDWARE INITIALIZATION
-// ==============================================================================
+
+// === 1. UNIFIED CORE HARDWARE INITIALIZATION ===
+
 void BSP_Init(void) 
 {
     // --- ENABLE CORE CLOCKS ---
@@ -49,15 +50,25 @@ void BSP_Init(void)
 }
 
 // === 2. BACKGROUND TIMERS & LEDS ===
+// State Tracker for the LEDs
+typedef enum {
+    LED_STATE_UNKNOWN,
+    LED_STATE_HEALTHY,
+    LED_STATE_FAULT
+} CAN_LED_State_t;
+
+volatile CAN_LED_State_t current_led_state = LED_STATE_UNKNOWN;
 
 void Background_LED_Init(void) {
+    // 1. Initialize the PB13/PB14 pins using their init functions
+    TIM1_green_Init(); 
+    TIM1_red_Init();   
+
+    // 2. Setup TIM3 as the 1ms System Heartbeat
     RCC->APB1PCENR |= RCC_APB1Periph_TIM3;
-    
-    // Assuming 72MHz APB1 Clock
     TIM3->PSC = 72 - 1;         // 1MHz clock
-    TIM3->ATRLR = 100 - 1;      // 10kHz interrupt trigger (100us)
-    TIM3->DMAINTENR |= (1 << 0); 
-    
+    TIM3->ATRLR = 1000 - 1;     // 1kHz interrupt trigger (1ms)
+    TIM3->DMAINTENR |= TIM_UIE; 
     NVIC_EnableIRQ(TIM3_IRQn);
     TIM3->CTLR1 |= TIM_CEN;
 }
@@ -67,32 +78,26 @@ void TIM3_IRQHandler(void) {
     if(TIM3->INTFR & TIM_UIF) {
         TIM3->INTFR = ~TIM_UIF; 
         
-        // 1. Maintain the critical system timer for main.c
-        timer2_10k_ticks++;
-        if (timer2_10k_ticks % 10 == 0) system_ms++;
+        // 1. Maintain System Time for main.c
+        system_ms++; 
 
-        // 2. CAN Health Watchdog
-        uint8_t is_healthy = (system_ms - last_sync_time < 50);
-        uint32_t cycle = system_ms % 2000; 
-        uint32_t brightness = (cycle < 1000) ? cycle : (2000 - cycle);
+        // 2. Check CAN Health
+        bool is_healthy = (system_ms - last_sync_time < 50);
 
-        // 3. 100Hz Software PWM
-        uint32_t scaled_brightness = brightness / 10;
-        static uint16_t pwm_counter = 0;
-        if (++pwm_counter >= 100) pwm_counter = 0;
-
-        if (is_healthy) {
-            if (pwm_counter < scaled_brightness) GPIOB->BCR  = (1 << 13);
-            else                                 GPIOB->BSHR = (1 << 13); 
-            GPIOB->BSHR = (1 << 12) | (1 << 14); 
-        } else {
-            if (pwm_counter < scaled_brightness) GPIOB->BCR  = (1 << 12); 
-            else                                 GPIOB->BSHR = (1 << 12); 
-            GPIOB->BSHR = (1 << 13) | (1 << 14); 
+        // 3. AUTOMATED STATE MACHINE
+        // Only call the functions if the state has actually CHANGED
+        if (is_healthy && current_led_state != LED_STATE_HEALTHY) 
+        {
+            current_led_state = LED_STATE_HEALTHY;
+            TIM1_green_Breathe();
+        } 
+        else if (!is_healthy && current_led_state != LED_STATE_FAULT) 
+        {
+            current_led_state = LED_STATE_FAULT;
+            TIM1_red_Breathe();
         }
     }
 }
-
 // ==============================================================================
 // 3. CAN TRANSMISSION CONTROLLERS
 // ==============================================================================
