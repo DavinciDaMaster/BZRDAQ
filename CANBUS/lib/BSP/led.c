@@ -46,11 +46,10 @@ void TIM1_red_Blink(void)
     TIM1->CH2CVR = 1249;
     TIM1->CH1CVR = 0;
 
-    /* 3. Reset all enable, then Enable BOTH as Active Low */
+/* 3. Reset registers, then Enable BOTH channels as Active Low.
+          Now CVR = 0 will output 3.3V (LED OFF) */
     TIM1->CCER &= ~(TIM_CC1E | TIM_CC1NE | (1 << 3) | TIM_CC2E | TIM_CC2NE | (1 << 7));
-  
-    TIM1->CCER &= ~(TIM_CC1E | TIM_CC1NE | (1 << 3) | TIM_CC2E | TIM_CC2NE | (1 << 7));
-    TIM1->CCER |= TIM_CC1NE | TIM_CC2NE;
+    TIM1->CCER |= TIM_CC1NE | (1 << 3) | TIM_CC2NE | (1 << 7);
 
     /* 4. Disable CC interrupts (Blinking is handled by hardware toggle) */
     TIM1->DMAINTENR &= ~(TIM_CC1IE | TIM_CC2IE);
@@ -75,11 +74,10 @@ void TIM1_green_Blink(void)
     TIM1->CH1CVR = 1249;
     TIM1->CH2CVR = 0;
 
-    /* 3. Reset all enable/polarity bits, then Enable BOTH as Active Low */
+ /* 3. Reset registers, then Enable BOTH channels as Active Low.
+          Now CVR = 0 will output 3.3V (LED OFF) */
     TIM1->CCER &= ~(TIM_CC1E | TIM_CC1NE | (1 << 3) | TIM_CC2E | TIM_CC2NE | (1 << 7));
-
-    TIM1->CCER &= ~(TIM_CC1E | TIM_CC1NE | (1 << 3) | TIM_CC2E | TIM_CC2NE | (1 << 7));
-    TIM1->CCER |= TIM_CC1NE | TIM_CC2NE;
+    TIM1->CCER |= TIM_CC1NE | (1 << 3) | TIM_CC2NE | (1 << 7);
 
     /* 4. Disable CC interrupts */
     TIM1->DMAINTENR &= ~(TIM_CC1IE | TIM_CC2IE);
@@ -110,11 +108,10 @@ void TIM1_red_Breathe(void)
     TIM1->CH2CVR = brightness;
     TIM1->CH1CVR = 0; 
 
-    /* 3. Reset all enable/polarity bits, then Enable BOTH as Active Low */
+  /* 3. Reset registers, then Enable BOTH channels as Active Low.
+          Now CVR = 0 will output 3.3V (LED OFF) */
     TIM1->CCER &= ~(TIM_CC1E | TIM_CC1NE | (1 << 3) | TIM_CC2E | TIM_CC2NE | (1 << 7));
-  
-    TIM1->CCER &= ~(TIM_CC1E | TIM_CC1NE | (1 << 3) | TIM_CC2E | TIM_CC2NE | (1 << 7));
-    TIM1->CCER |= TIM_CC1NE | TIM_CC2NE;
+    TIM1->CCER |= TIM_CC1NE | (1 << 3) | TIM_CC2NE | (1 << 7);
     
     /* 4. Enable ONLY the Red interrupt, disable Green */
     TIM1->DMAINTENR &= ~TIM_CC1IE;
@@ -145,10 +142,10 @@ void TIM1_green_Breathe(void)
     TIM1->CH1CVR = brightness;
     TIM1->CH2CVR = 0;
 
-    /* 3. Reset all enable/polarity bits, then Enable BOTH as Active Low */
+    /* 3. Reset registers, then Enable BOTH channels as Active Low.
+          Now CVR = 0 will output 3.3V (LED OFF) */
     TIM1->CCER &= ~(TIM_CC1E | TIM_CC1NE | (1 << 3) | TIM_CC2E | TIM_CC2NE | (1 << 7));
-    TIM1->CCER &= ~(TIM_CC1E | TIM_CC1NE | (1 << 3) | TIM_CC2E | TIM_CC2NE | (1 << 7));
-    TIM1->CCER |= TIM_CC1NE | TIM_CC2NE;
+    TIM1->CCER |= TIM_CC1NE | (1 << 3) | TIM_CC2NE | (1 << 7);
   
     /* 4. Enable ONLY the Green interrupt, disable Red */
     TIM1->DMAINTENR &= ~TIM_CC2IE;

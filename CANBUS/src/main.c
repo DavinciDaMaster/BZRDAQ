@@ -23,6 +23,7 @@ int main(void)
     // 1. Team adds their specific I2C/SPI/ADC setups here
     Sensor_Hardware_Init();
 
+\
     // 2. Setup the CAN Headers for this specific node
     // Example: Configuring this node to broadcast 0x31 (WAR & Steering)
     tx_buffers[0].id  = 0x31;
